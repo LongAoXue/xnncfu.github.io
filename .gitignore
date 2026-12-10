@@ -1,5 +1,5 @@
 # ===== 音频文件（走 GitHub Releases，不进仓库）=====
-audio/
+/audio/
 *.mp3
 *.wav
 *.flac
