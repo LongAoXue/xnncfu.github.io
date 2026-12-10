@@ -1,0 +1,32 @@
+# ===== 音频文件（走 GitHub Releases，不进仓库）=====
+audio/
+*.mp3
+*.wav
+*.flac
+*.m4a
+*.ogg
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 编辑器 =====
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ===== 依赖与构建 =====
+node_modules/
+dist/
+.cache/
+
+# ===== 日志与临时文件 =====
+*.log
+*.tmp
+*.bak
+
+# ===== 环境变量（如果有）=====
+.env
+.env.local
