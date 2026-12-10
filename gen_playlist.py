@@ -7,6 +7,9 @@
     python gen_playlist.py            # 生成 GitHub Releases 直链（默认）
     python gen_playlist.py --proxy    # 生成 Pages Functions 反代路径（推荐）
     python gen_playlist.py --local    # 生成本地路径（本地测试用）
+
+歌名/歌手优先读 ID3 标签，读不到再退回文件名解析。
+封面优先用 images/covers/<文件名>.jpg，没有就用 images/covers/default.jpg。
 """
 
 import os
@@ -15,11 +18,18 @@ import json
 import argparse
 from urllib.parse import quote
 
-# ========== 只改这四行 ==========
-OWNER     = "longaoxue"
-REPO      = "xnncfu.github.io"
-TAG       = "music-v1"
-AUDIO_DIR = "audio"
+try:
+    from mutagen.id3 import ID3
+except ImportError:
+    ID3 = None
+
+# ========== 只改这几行 ==========
+OWNER         = "longaoxue"
+REPO          = "xnncfu.github.io"
+TAG           = "music-v1"
+AUDIO_DIR     = "audio"
+COVER_DIR     = "images/covers"
+DEFAULT_COVER = "default.jpg"
 # ===============================
 
 OUTPUT     = "playlist.json"
@@ -41,6 +51,27 @@ def parse_filename(filename):
         return parts[1], ""
     else:
         return stem, ""
+
+
+def read_tags(path):
+    """读 ID3 标签，返回 (title, artist)；读不到返回 (None, None)"""
+    if ID3 is None or not path.lower().endswith(".mp3"):
+        return None, None
+    try:
+        tags = ID3(path)
+    except Exception:
+        return None, None
+    title = str(tags.get("TIT2", "")).strip() or None
+    artist = str(tags.get("TPE1", "")).strip() or None
+    return title, artist
+
+
+def cover_for(filename):
+    """有专属封面就用，没有就退回默认封面"""
+    stem = os.path.splitext(filename)[0]
+    own = os.path.join(COVER_DIR, stem + ".jpg")
+    name = stem + ".jpg" if os.path.isfile(own) else DEFAULT_COVER
+    return f"/{COVER_DIR}/{quote(name)}"
 
 
 def build_base(mode):
@@ -80,11 +111,20 @@ def main():
     base = build_base(mode)
 
     songs = []
+    used_id3 = used_name = 0
     for f in files:
-        title, artist = parse_filename(f)
+        t_title, t_artist = read_tags(os.path.join(AUDIO_DIR, f))
+        f_title, f_artist = parse_filename(f)
+        title = t_title or f_title
+        artist = t_artist or f_artist
+        if t_title or t_artist:
+            used_id3 += 1
+        else:
+            used_name += 1
         songs.append({
             "title":  title,
             "artist": artist,
+            "cover":  cover_for(f),
             "src":    f"{base}/{quote(f)}"
         })
 
@@ -94,7 +134,8 @@ def main():
     print(f"[完成] 共 {len(songs)} 首 -> {OUTPUT}")
     print(f"[模式] {mode}")
     print(f"[前缀] {base}")
-    print(f"[示例] {songs[0]['src']}")
+    print(f"[标签] ID3 {used_id3} 首 / 文件名 {used_name} 首")
+    print(f"[示例] {songs[0]['title']} - {songs[0]['artist']} | {songs[0]['cover']}")
 
 
 if __name__ == "__main__":

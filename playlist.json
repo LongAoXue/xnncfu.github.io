@@ -1,12 +1,14 @@
 [
   {
-    "title": "001",
-    "artist": "",
-    "src": "https://github.com/longaoxue/xnncfu.github.io/releases/download/music-v1/001.mp3"
+    "title": "山风山风等等我",
+    "artist": "万海东",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/001.mp3"
   },
   {
-    "title": "002",
-    "artist": "",
-    "src": "https://github.com/longaoxue/xnncfu.github.io/releases/download/music-v1/002.mp3"
+    "title": "北京没有你",
+    "artist": "z阿康",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/002.mp3"
   }
 ]
