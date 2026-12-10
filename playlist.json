@@ -2,11 +2,11 @@
   {
     "title": "001",
     "artist": "",
-    "src": "/api/audio/001.mp3"
+    "src": "https://github.com/longaoxue/xnncfu.github.io/releases/download/music-v1/001.mp3"
   },
   {
     "title": "002",
     "artist": "",
-    "src": "/api/audio/002.mp3"
+    "src": "https://github.com/longaoxue/xnncfu.github.io/releases/download/music-v1/002.mp3"
   }
 ]
