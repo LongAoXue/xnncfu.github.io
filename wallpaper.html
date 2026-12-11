@@ -71,7 +71,7 @@ h1{
 </div>
 
 <script>
-const BASE = "https://cdn.jsdelivr.net/gh/LongAoXue/wallpapers-web@main/";
+const CDN = "https://cdn.jsdelivr.net/gh/LongAoXue/wallpapers-web@main/";
 const grid = document.getElementById("grid");
 
 function showMsg(text) {
@@ -81,7 +81,16 @@ function showMsg(text) {
   grid.replaceChildren(p);
 }
 
-fetch("data/wallpapers.json?v=" + Date.now())
+function encodePath(p) {
+  return p.split("/").map(encodeURIComponent).join("/");
+}
+
+function prettyName(name) {
+  const s = name.replace(/[-_]+/g, " ").replace(/\s+\d+$/, "").trim();
+  return s || name;
+}
+
+fetch(CDN + "manifest.json?v=" + Date.now())
   .then(r => {
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
@@ -92,16 +101,17 @@ fetch("data/wallpapers.json?v=" + Date.now())
       return;
     }
     list.forEach(v => {
+      const path = encodePath(v.file);
       const a = document.createElement("a");
       a.className = "card";
-      a.href = BASE + encodeURIComponent(v.file);
+      a.href = CDN + path;
       a.target = "_blank";
       a.rel = "noopener noreferrer";
 
       const box = document.createElement("div");
       box.className = "thumb-box";
       const img = document.createElement("img");
-      img.src = BASE + encodeURIComponent(v.file);
+      img.src = CDN + path;
       img.alt = v.name || "";
       img.loading = "lazy";
       box.appendChild(img);
@@ -110,7 +120,7 @@ fetch("data/wallpapers.json?v=" + Date.now())
       meta.className = "meta";
       const n = document.createElement("div");
       n.className = "name";
-      n.textContent = v.name || v.file;
+      n.textContent = prettyName(v.name || v.file);
       const t = document.createElement("div");
       t.className = "tip";
       t.textContent = "点击查看原图 ↗";
@@ -122,5 +132,6 @@ fetch("data/wallpapers.json?v=" + Date.now())
   })
   .catch(e => showMsg("清单加载失败：" + e.message));
 </script>
+
 </body>
 </html>
