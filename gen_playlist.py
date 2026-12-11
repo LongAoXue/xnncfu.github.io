@@ -17,6 +17,8 @@ from urllib.parse import quote
 
 try:
     from mutagen import File as MutagenFile
+    from mutagen.flac import FLAC
+    from mutagen.mp4 import MP4, MP4Cover
 except ImportError:
     MutagenFile = None
 
@@ -28,16 +30,12 @@ AUDIO_DIR = "audio"
 # ===============================
 
 OUTPUT     = "playlist.json"
+COVER_DIR  = "images/covers"
+DEFAULT_COVER = "/images/covers/default.jpg"
 AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"}
 
 
 def parse_filename(filename):
-    """
-    从文件名解析 (title, artist)，支持三种格式：
-        001.mp3                            -> ("001", "")
-        夜空中最亮的星.mp3                  -> ("夜空中最亮的星", "")
-        001 - 夜空中最亮的星 - 逃跑计划.mp3  -> ("夜空中最亮的星", "逃跑计划")
-    """
     stem = os.path.splitext(filename)[0]
     parts = [p.strip() for p in stem.split("-")]
     if len(parts) >= 3:
@@ -66,8 +64,55 @@ def read_tags(path):
         return "", ""
 
 
+def extract_cover(path):
+    """导出内嵌封面到 covers/，返回 (URL 路径, 磁盘路径)；没有则返回 ("", "")。"""
+    if MutagenFile is None:
+        return "", ""
+    try:
+        audio = MutagenFile(path)
+    except Exception:
+        return "", ""
+    if audio is None:
+        return "", ""
+
+    data, ext = None, ".jpg"
+
+    try:
+        if isinstance(audio, MP4):
+            covr = (audio.tags or {}).get("covr")
+            if covr:
+                data = bytes(covr[0])
+                ext = ".png" if covr[0].imageformat == MP4Cover.FORMAT_PNG else ".jpg"
+
+        elif isinstance(audio, FLAC):
+            if audio.pictures:
+                pic = audio.pictures[0]
+                data = pic.data
+                ext = ".png" if "png" in pic.mime.lower() else ".jpg"
+
+        else:
+            tags = getattr(audio, "tags", None)
+            if tags is not None and hasattr(tags, "getall"):
+                apics = tags.getall("APIC")
+                if apics:
+                    data = apics[0].data
+                    ext = ".png" if "png" in apics[0].mime.lower() else ".jpg"
+    except Exception:
+        return "", ""
+
+    if not data:
+        return "", ""
+
+    os.makedirs(COVER_DIR, exist_ok=True)
+    name = os.path.splitext(os.path.basename(path))[0] + ext
+    disk = os.path.join(COVER_DIR, name)
+    with open(disk, "wb") as fp:
+        fp.write(data)
+
+    return f"/{COVER_DIR}/{quote(name)}", disk
+
+
 def build_base(mode):
-    """根据模式返回 src 前缀"""
     if mode == "local":
         return f"/{AUDIO_DIR}"
     if mode == "proxy":
@@ -103,27 +148,39 @@ def main():
     base = build_base(mode)
 
     songs = []
+    no_cover = []
+
     for f in files:
+        full = os.path.join(AUDIO_DIR, f)
         name_title, name_artist = parse_filename(f)
-        tag_title, tag_artist = read_tags(os.path.join(AUDIO_DIR, f))
+        tag_title, tag_artist = read_tags(full)
 
         title = tag_title or name_title
         artist = tag_artist or name_artist
 
-        songs.append({
+        cover_url, _ = extract_cover(full)
+
+        entry = {
             "title":  title,
             "artist": artist,
             "src":    f"{base}/{quote(f)}"
-        })
-        print(f"  {f}  ->  {title} / {artist or '-'}")
+        }
+
+        entry["cover"] = cover_url or DEFAULT_COVER
+        if not cover_url:
+            no_cover.append(f)
+
+        songs.append(entry)
+        mark = "封面✓" if cover_url else "封面✗"
+        print(f"  {f}  ->  {title} / {artist or '-'}  [{mark}]")
 
     with open(OUTPUT, "w", encoding="utf-8") as fp:
         json.dump(songs, fp, ensure_ascii=False, indent=2)
 
     print(f"[完成] 共 {len(songs)} 首 -> {OUTPUT}")
     print(f"[模式] {mode}")
-    print(f"[前缀] {base}")
-    print(f"[示例] {songs[0]['src']}")
+    if no_cover:
+        print(f"[提示] {len(no_cover)} 首无内嵌封面：{', '.join(no_cover)}")
 
 
 if __name__ == "__main__":
