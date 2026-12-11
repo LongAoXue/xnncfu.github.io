@@ -17,7 +17,8 @@
   {
     "title": "海阔天空",
     "artist": "BEYOND",
-    "src": "/api/audio/004.flac"
+    "src": "/api/audio/004.flac",
+    "cover": "/covers/004.jpg"
   },
   {
     "title": "小村庄月弯弯",
