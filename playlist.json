@@ -2,37 +2,43 @@
   {
     "title": "山风山风等等我",
     "artist": "万海东",
-    "src": "/api/audio/001.mp3"
+    "src": "/api/audio/001.mp3",
+    "cover": "/images/covers/default.jpg"
   },
   {
     "title": "北京没有你",
     "artist": "z阿康",
-    "src": "/api/audio/002.mp3"
+    "src": "/api/audio/002.mp3",
+    "cover": "/images/covers/default.jpg"
   },
   {
     "title": "【3D环绕】《亡灵序曲》--Dreamtale",
     "artist": "音乐黑市",
-    "src": "/api/audio/003.m4a"
+    "src": "/api/audio/003.m4a",
+    "cover": "/images/covers/default.jpg"
   },
   {
     "title": "海阔天空",
     "artist": "BEYOND",
     "src": "/api/audio/004.flac",
-    "cover": "/covers/004.jpg"
+    "cover": "/images/covers/004.jpg"
   },
   {
     "title": "小村庄月弯弯",
     "artist": "晚月moon",
-    "src": "/api/audio/005.flac"
+    "src": "/api/audio/005.flac",
+    "cover": "/images/covers/default.jpg"
   },
   {
     "title": "当那一天来临",
     "artist": "总政合唱团",
-    "src": "/api/audio/006.m4a"
+    "src": "/api/audio/006.m4a",
+    "cover": "/images/covers/default.jpg"
   },
   {
     "title": "铁血丹心",
     "artist": "罗文",
-    "src": "/api/audio/007.flac"
+    "src": "/api/audio/007.flac",
+    "cover": "/images/covers/default.jpg"
   }
 ]
