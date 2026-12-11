@@ -1,14 +1,44 @@
 [
   {
-    "title": "山风山风等等我",
-    "artist": "万海东",
+    "title": "001",
+    "artist": "",
     "cover": "/images/covers/default.jpg",
     "src": "/api/audio/001.mp3"
   },
   {
-    "title": "北京没有你",
-    "artist": "z阿康",
+    "title": "002",
+    "artist": "",
     "cover": "/images/covers/default.jpg",
     "src": "/api/audio/002.mp3"
+  },
+  {
+    "title": "003",
+    "artist": "",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/003.m4a"
+  },
+  {
+    "title": "004",
+    "artist": "",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/004.flac"
+  },
+  {
+    "title": "005",
+    "artist": "",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/005.flac"
+  },
+  {
+    "title": "006",
+    "artist": "",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/006.m4a"
+  },
+  {
+    "title": "007",
+    "artist": "",
+    "cover": "/images/covers/default.jpg",
+    "src": "/api/audio/007.flac"
   }
 ]
