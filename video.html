@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>视频收藏</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--text:#eaf0ff;--dim:#8b97b0;--accent:#5eead4;--accent-2:#818cf8}
+body{
+  min-height:100vh;padding:40px 20px;color:var(--text);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:
+    radial-gradient(1100px 560px at 15% -10%,rgba(129,140,248,.28),transparent 60%),
+    radial-gradient(900px 520px at 88% 115%,rgba(94,234,212,.20),transparent 62%),
+    linear-gradient(165deg,#080b12,#101728 68%,#0b1220);
+  background-attachment:fixed;
+}
+.wrap{max-width:720px;margin:0 auto}
+.back{
+  display:inline-flex;align-items:center;gap:6px;margin-bottom:22px;
+  font-size:13px;color:var(--dim);text-decoration:none;transition:color .2s;
+}
+.back:hover{color:var(--accent)}
+header{text-align:center;margin-bottom:34px}
+h1{
+  font-size:clamp(24px,5vw,36px);font-weight:700;letter-spacing:1px;margin-bottom:10px;
+  background:linear-gradient(120deg,#fff 10%,#a5b4fc 52%,#5eead4 96%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.sub{font-size:13px;color:var(--dim)}
+
+.list{list-style:none;border-radius:16px;overflow:hidden;
+  background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:0 18px 50px rgba(0,0,0,.4);
+}
+.list a{
+  display:flex;align-items:center;gap:14px;padding:15px 20px;
+  text-decoration:none;color:inherit;
+  border-bottom:1px solid rgba(255,255,255,.06);
+  transition:background .16s,padding-left .16s;
+}
+.list li:last-child a{border-bottom:none}
+.list a:hover{background:rgba(255,255,255,.055);padding-left:26px}
+.idx{color:#55617a;font-size:12px;min-width:20px;font-variant-numeric:tabular-nums}
+.body{flex:1;min-width:0}
+.title{font-size:14px;font-weight:500;margin-bottom:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.desc{font-size:12px;color:var(--dim);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{
+  flex-shrink:0;padding:3px 9px;font-size:11px;border-radius:999px;
+  color:var(--accent);background:rgba(94,234,212,.09);
+  border:1px solid rgba(94,234,212,.22);
+}
+.arrow{flex-shrink:0;color:#4d5871;font-size:13px;transition:color .16s,transform .16s}
+.list a:hover .arrow{color:var(--accent);transform:translateX(3px)}
+.empty{padding:44px;text-align:center;color:var(--dim);font-size:13px}
+@media(max-width:480px){body{padding:24px 14px}.list a{padding:13px 15px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">← 返回主页</a>
+  <header>
+    <h1>视频收藏</h1>
+    <p class="sub">点任意一条，新窗口打开</p>
+  </header>
+
+  <ul class="list" id="list"></ul>
+</div>
+
+<script>
+// ==== 只改这里 ====
+const LINKS = [
+  { title: "刘备的历史评价", url: "【（201）孤独的逆行（终）勇敢的心——为什么刘备能得到很高的历史评价？他是伪君子还是真正的仁义之君？】https://www.bilibili.com/video/BV1eX4y1K74E?vd_source=d329da335013bd094c1c1f21a2e598f1", desc: "文大郎", tag: "B站" },
+];
+// ==================
+
+const listEl = document.getElementById("list");
+
+if (!LINKS.length) {
+  listEl.innerHTML = '<div class="empty">还没有添加链接</div>';
+} else {
+  LINKS.forEach((v, i) => {
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.href = v.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+
+    const idx = document.createElement("span");
+    idx.className = "idx";
+    idx.textContent = String(i + 1).padStart(2, "0");
+
+    const body = document.createElement("div");
+    body.className = "body";
+    const t = document.createElement("div");
+    t.className = "title";
+    t.textContent = v.title;
+    body.appendChild(t);
+    if (v.desc) {
+      const d = document.createElement("div");
+      d.className = "desc";
+      d.textContent = v.desc;
+      body.appendChild(d);
+    }
+
+    a.append(idx, body);
+
+    if (v.tag) {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = v.tag;
+      a.appendChild(tag);
+    }
+
+    const arrow = document.createElement("span");
+    arrow.className = "arrow";
+    arrow.textContent = "↗";
+    a.appendChild(arrow);
+
+    li.appendChild(a);
+    listEl.appendChild(li);
+  });
+}
+</script>
+</body>
+</html>
