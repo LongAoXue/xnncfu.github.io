@@ -72,44 +72,55 @@ h1{
 
 <script>
 const BASE = "https://cdn.jsdelivr.net/gh/LongAoXue/wallpapers-web@main/";
-
-// ==== 只改这里：加图片就把文件名写进来 ====
-const IMAGES = [
-  { file: "white-clouds-2748696.jpg", name: "白云" },
-  { file: "PNG.jpg", name: "PNG" },
-];
-// =========================================
-
 const grid = document.getElementById("grid");
 
-IMAGES.forEach(v => {
-  const a = document.createElement("a");
-  a.className = "card";
-  a.href = BASE + encodeURIComponent(v.file);
-  a.target = "_blank";
-  a.rel = "noopener noreferrer";
+function showMsg(text) {
+  const p = document.createElement("p");
+  p.style.cssText = "grid-column:1/-1;text-align:center;color:#8b97b0;font-size:13px;padding:40px 0";
+  p.textContent = text;
+  grid.replaceChildren(p);
+}
 
-  const box = document.createElement("div");
-  box.className = "thumb-box";
-  const img = document.createElement("img");
-  img.src = BASE + encodeURIComponent(v.file);
-  img.alt = v.name;
-  img.loading = "lazy";
-  box.appendChild(img);
+fetch("data/wallpapers.json?v=" + Date.now())
+  .then(r => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  })
+  .then(list => {
+    if (!Array.isArray(list) || !list.length) {
+      showMsg("清单里还没有图片");
+      return;
+    }
+    list.forEach(v => {
+      const a = document.createElement("a");
+      a.className = "card";
+      a.href = BASE + encodeURIComponent(v.file);
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
 
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  const n = document.createElement("div");
-  n.className = "name";
-  n.textContent = v.name;
-  const t = document.createElement("div");
-  t.className = "tip";
-  t.textContent = "点击查看原图 ↗";
-  meta.append(n, t);
+      const box = document.createElement("div");
+      box.className = "thumb-box";
+      const img = document.createElement("img");
+      img.src = BASE + encodeURIComponent(v.file);
+      img.alt = v.name || "";
+      img.loading = "lazy";
+      box.appendChild(img);
 
-  a.append(box, meta);
-  grid.appendChild(a);
-});
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const n = document.createElement("div");
+      n.className = "name";
+      n.textContent = v.name || v.file;
+      const t = document.createElement("div");
+      t.className = "tip";
+      t.textContent = "点击查看原图 ↗";
+      meta.append(n, t);
+
+      a.append(box, meta);
+      grid.appendChild(a);
+    });
+  })
+  .catch(e => showMsg("清单加载失败：" + e.message));
 </script>
 </body>
 </html>
