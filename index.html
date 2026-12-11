@@ -1,15 +1,162 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
-	<meta charset="UTF-8">
-	<title> 我的网站 </title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的网站</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --text:#eaf0ff;
+  --dim:#8b97b0;
+  --accent:#5eead4;
+  --accent-2:#818cf8;
+}
+
+html,body{height:100%}
+
+body{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:32px 20px;
+  color:var(--text);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:
+    radial-gradient(1100px 560px at 15% -10%,rgba(129,140,248,.28),transparent 60%),
+    radial-gradient(900px 520px at 88% 115%,rgba(94,234,212,.20),transparent 62%),
+    linear-gradient(165deg,#080b12,#101728 68%,#0b1220);
+  background-attachment:fixed;
+  overflow-x:hidden;
+}
+
+.glow{
+  position:fixed;
+  border-radius:50%;
+  filter:blur(70px);
+  opacity:.5;
+  pointer-events:none;
+  animation:float 14s ease-in-out infinite;
+}
+.glow.a{width:320px;height:320px;background:#6366f1;top:-80px;left:-60px}
+.glow.b{width:280px;height:280px;background:#2dd4bf;bottom:-90px;right:-50px;animation-delay:-7s}
+
+@keyframes float{
+  0%,100%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(24px,-28px) scale(1.12)}
+}
+
+.wrap{
+  position:relative;
+  z-index:1;
+  width:100%;
+  max-width:620px;
+  text-align:center;
+  animation:rise .8s cubic-bezier(.22,.86,.36,1) both;
+}
+
+@keyframes rise{
+  from{opacity:0;transform:translateY(22px)}
+  to{opacity:1;transform:none}
+}
+
+.tag{
+  display:inline-block;
+  padding:6px 14px;
+  margin-bottom:26px;
+  font-size:12px;
+  letter-spacing:2px;
+  color:var(--accent);
+  border:1px solid rgba(94,234,212,.28);
+  border-radius:999px;
+  background:rgba(94,234,212,.06);
+}
+
+h1{
+  font-size:clamp(30px,6vw,52px);
+  font-weight:700;
+  line-height:1.28;
+  letter-spacing:1px;
+  margin-bottom:20px;
+  background:linear-gradient(120deg,#ffffff 10%,#a5b4fc 52%,#5eead4 96%);
+  -webkit-background-clip:text;
+  background-clip:text;
+  -webkit-text-fill-color:transparent;
+  text-shadow:0 0 40px rgba(129,140,248,.22);
+}
+
+.sub{
+  font-size:15px;
+  line-height:1.9;
+  color:var(--dim);
+  margin-bottom:44px;
+}
+
+.nav{
+  display:flex;
+  flex-wrap:wrap;
+  gap:14px;
+  justify-content:center;
+}
+
+.btn{
+  display:inline-flex;
+  align-items:center;
+  gap:9px;
+  padding:14px 30px;
+  font-size:15px;
+  font-weight:500;
+  color:#071018;
+  text-decoration:none;
+  border-radius:999px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  box-shadow:0 12px 32px rgba(99,102,241,.38),inset 0 0 0 1px rgba(255,255,255,.16);
+  transition:transform .2s,box-shadow .2s,filter .2s;
+}
+
+.btn:hover{
+  transform:translateY(-3px);
+  filter:brightness(1.07);
+  box-shadow:0 18px 42px rgba(99,102,241,.52),inset 0 0 0 1px rgba(255,255,255,.22);
+}
+
+.btn:active{transform:translateY(-1px)}
+
+.btn svg{width:17px;height:17px;fill:currentColor}
+
+.foot{
+  margin-top:56px;
+  font-size:12px;
+  letter-spacing:1px;
+  color:#4d5871;
+}
+
+@media(max-width:480px){
+  .sub{margin-bottom:34px}
+  .btn{padding:13px 26px;font-size:14px}
+}
+</style>
 </head>
-	<body>
-		<h1> 欢迎来到我的空间 <h1>
-		<p style="color:red;"> 真是一段美好的旅途！</p>
-		<picture>
-			<img src="image_1.jpg" alt='girl' loading="lazy" width="100%" height="auto">
-		</picture>
-		<h2>我的爱好</h2>
-	</body>
+<body>
+
+<div class="glow a"></div>
+<div class="glow b"></div>
+
+<main class="wrap">
+  <span class="tag">WELCOME</span>
+  <h1>真是一段美好的旅途</h1>
+  <p class="sub">记录沿途的风景、听过的歌，和一些还没写完的想法。</p>
+
+  <nav class="nav">
+    <a class="btn" href="/music">
+      <svg viewBox="0 0 24 24"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3z"/></svg>
+      进入音乐站
+    </a>
+  </nav>
+
+  <p class="foot">© 2026 myxnncfu</p>
+</main>
+
+</body>
 </html>
