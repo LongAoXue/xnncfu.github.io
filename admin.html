@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>推荐墙 · 审核</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --fg: #222;
+    --sub: #777;
+    --line: #e5e5e5;
+    --accent: #2b7de9;
+    --ok: #17803d;
+    --bad: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 64px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.7 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--sub); font-size: 13px; margin: 0 0 24px; }
+
+  .bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .bar input {
+    flex: 1;
+    min-width: 180px;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font: inherit;
+  }
+  .bar button {
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  .bar button.ghost {
+    background: #fff;
+    color: var(--fg);
+    border: 1px solid var(--line);
+  }
+  .bar button:disabled { opacity: .5; cursor: default; }
+
+  .msg { font-size: 13px; min-height: 20px; margin-bottom: 12px; }
+  .msg.ok { color: var(--ok); }
+  .msg.err { color: var(--bad); }
+
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .card .meta { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
+  .card p { margin: 0 0 12px; white-space: pre-wrap; word-break: break-word; }
+  .card .foot { font-size: 12px; color: var(--sub); margin-bottom: 12px; }
+  .actions { display: flex; gap: 10px; }
+  .actions button {
+    padding: 7px 16px;
+    border-radius: 7px;
+    font: inherit;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: #fff;
+  }
+  .actions .pass { background: var(--ok); color: #fff; border-color: var(--ok); }
+  .actions .drop { color: var(--bad); border-color: #f0c8c2; }
+  .actions button:disabled { opacity: .5; cursor: default; }
+
+  .empty { color: var(--sub); font-size: 14px; padding: 24px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>推荐墙 · 审核</h1>
+  <p class="lead">通过后才会出现在前台。前台有 60 秒缓存，通过后稍等一下。</p>
+
+  <div class="bar">
+    <input id="token" type="password" placeholder="输入口令" autocomplete="current-password">
+    <button id="btn-load">加载</button>
+    <button id="btn-clear" class="ghost">清除口令</button>
+  </div>
+
+  <div class="msg" id="msg"></div>
+  <div id="list"><div class="empty">输入口令后点「加载」</div></div>
+
+</div>
+<script>
+(function () {
+  const tokenEl = document.getElementById('token');
+  const loadBtn = document.getElementById('btn-load');
+  const clearBtn = document.getElementById('btn-clear');
+  const msgEl = document.getElementById('msg');
+  const listEl = document.getElementById('list');
+
+  const KEY = 'reco_admin_token';
+
+  function setMsg(text, type) {
+    msgEl.textContent = text || '';
+    msgEl.className = 'msg' + (type ? ' ' + type : '');
+  }
+
+  function getToken() {
+    return tokenEl.value.trim() || sessionStorage.getItem(KEY) || '';
+  }
+
+  function fmtDate(s) {
+    if (!s) return '';
+    const d = new Date(s.replace(' ', 'T') + 'Z');
+    if (isNaN(d.getTime())) return s;
+    return d.toLocaleString('zh-CN');
+  }
+
+  function renderEmpty(text) {
+    listEl.innerHTML = '';
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = text;
+    listEl.appendChild(d);
+  }
+
+  function render(items) {
+    listEl.innerHTML = '';
+    if (!items.length) {
+      renderEmpty('没有待审的推荐。');
+      return;
+    }
+
+    for (const it of items) {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const h = document.createElement('h3');
+      h.textContent = it.title;
+      card.appendChild(h);
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = [it.author, it.category].filter(Boolean).join(' · ');
+      card.appendChild(meta);
+
+      const p = document.createElement('p');
+      p.textContent = it.reason;
+      card.appendChild(p);
+
+      const foot = document.createElement('div');
+      foot.className = 'foot';
+      foot.textContent = (it.nickname || '匿名') + ' · ' + fmtDate(it.created_at);
+      card.appendChild(foot);
+
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+
+      const pass = document.createElement('button');
+      pass.className = 'pass';
+      pass.textContent = '通过';
+      pass.onclick = () => review(it.id, 'approve', pass, drop);
+
+      const drop = document.createElement('button');
+      drop.className = 'drop';
+      drop.textContent = '拒绝';
+      drop.onclick = () => review(it.id, 'reject', pass, drop);
+
+      actions.appendChild(pass);
+      actions.appendChild(drop);
+      card.appendChild(actions);
+
+      listEl.appendChild(card);
+    }
+  }
+
+  async function load() {
+    const token = getToken();
+    if (!token) {
+      setMsg('先输入口令', 'err');
+      return;
+    }
+    sessionStorage.setItem(KEY, token);
+
+    loadBtn.disabled = true;
+    setMsg('加载中…');
+
+    try {
+      const res = await fetch('/api/reco/pending', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      const data = await res.json();
+
+      if (res.status === 401) {
+        sessionStorage.removeItem(KEY);
+        setMsg('口令不对', 'err');
+        renderEmpty('口令不对，重新输入。');
+        return;
+      }
+      if (!data.ok) throw new Error(data.msg || '加载失败');
+
+      setMsg('待审 ' + data.items.length + ' 条', 'ok');
+      render(data.items);
+    } catch (e) {
+      setMsg('加载失败：' + e.message, 'err');
+    } finally {
+      loadBtn.disabled = false;
+    }
+  }
+
+  async function review(id, action, passBtn, dropBtn) {
+    const token = getToken();
+    if (!token) return;
+
+    passBtn.disabled = true;
+    dropBtn.disabled = true;
+
+    try {
+      const res = await fetch('/api/reco/review', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ id, action })
+      });
+      const data = await res.json();
+
+      if (res.status === 401) {
+        sessionStorage.removeItem(KEY);
+        setMsg('口令失效，重新输入', 'err');
+        return;
+      }
+      if (!data.ok) throw new Error(data.msg || '操作失败');
+
+      setMsg(data.msg, 'ok');
+      load();
+    } catch (e) {
+      setMsg('操作失败：' + e.message, 'err');
+      passBtn.disabled = false;
+      dropBtn.disabled = false;
+    }
+  }
+
+  loadBtn.addEventListener('click', load);
+
+  tokenEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') load();
+  });
+
+  clearBtn.addEventListener('click', () => {
+    sessionStorage.removeItem(KEY);
+    tokenEl.value = '';
+    setMsg('口令已清除');
+    renderEmpty('输入口令后点「加载」');
+  });
+
+  const saved = sessionStorage.getItem(KEY);
+  if (saved) {
+    tokenEl.value = saved;
+    load();
+  }
+})();
+</script>
+</body>
+</html>
