@@ -29,19 +29,24 @@ TAG       = "music-v1"
 AUDIO_DIR = "audio"
 # ===============================
 
-OUTPUT     = "playlist.json"
-COVER_DIR  = "images/covers"
+OUTPUT        = "playlist.json"
+COVER_DIR     = "images/covers"
 DEFAULT_COVER = "/images/covers/default.jpg"
-AUDIO_EXTS = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"}
+AUDIO_EXTS    = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"}
+
+
+def warn(msg):
+    print(f"[警告] {msg}", file=sys.stderr)
 
 
 def parse_filename(filename):
+    """从文件名兜底解析歌名/歌手。空段视为无效，退回整段。"""
     stem = os.path.splitext(filename)[0]
     parts = [p.strip() for p in stem.split("-")]
     if len(parts) >= 3:
-        return parts[1], parts[2]
+        return parts[1] or stem, parts[2]
     elif len(parts) == 2:
-        return parts[1], ""
+        return parts[1] or stem, ""
     else:
         return stem, ""
 
@@ -60,7 +65,8 @@ def read_tags(path):
             return val[0].strip() if val else ""
 
         return pick("title"), pick("artist")
-    except Exception:
+    except Exception as e:
+        warn(f"{os.path.basename(path)} 读标签失败：{e}")
         return "", ""
 
 
@@ -70,7 +76,8 @@ def extract_cover(path):
         return "", ""
     try:
         audio = MutagenFile(path)
-    except Exception:
+    except Exception as e:
+        warn(f"{os.path.basename(path)} 打开失败：{e}")
         return "", ""
     if audio is None:
         return "", ""
@@ -88,7 +95,8 @@ def extract_cover(path):
             if audio.pictures:
                 pic = audio.pictures[0]
                 data = pic.data
-                ext = ".png" if "png" in pic.mime.lower() else ".jpg"
+                mime = (pic.mime or "").lower()
+                ext = ".png" if "png" in mime else ".jpg"
 
         else:
             tags = getattr(audio, "tags", None)
@@ -96,8 +104,10 @@ def extract_cover(path):
                 apics = tags.getall("APIC")
                 if apics:
                     data = apics[0].data
-                    ext = ".png" if "png" in apics[0].mime.lower() else ".jpg"
-    except Exception:
+                    mime = (apics[0].mime or "").lower()
+                    ext = ".png" if "png" in mime else ".jpg"
+    except Exception as e:
+        warn(f"{os.path.basename(path)} 提取封面失败：{e}")
         return "", ""
 
     if not data:
@@ -106,8 +116,15 @@ def extract_cover(path):
     os.makedirs(COVER_DIR, exist_ok=True)
     name = os.path.splitext(os.path.basename(path))[0] + ext
     disk = os.path.join(COVER_DIR, name)
-    with open(disk, "wb") as fp:
-        fp.write(data)
+
+    # 内容一致就不重写，避免 mtime 抖动
+    need_write = True
+    if os.path.exists(disk) and os.path.getsize(disk) == len(data):
+        with open(disk, "rb") as fp:
+            need_write = fp.read() != data
+    if need_write:
+        with open(disk, "wb") as fp:
+            fp.write(data)
 
     return f"/{COVER_DIR}/{quote(name)}", disk
 
@@ -131,9 +148,19 @@ def main():
 
     mode = "proxy" if args.proxy else ("local" if args.local else "release")
 
+    if MutagenFile is None:
+        print("[错误] 未安装 mutagen，无法读取标签和封面。")
+        print("       请先运行：python -m pip install mutagen")
+        print("       不装也能跑，但所有歌都会退化成文件名、封面全丢。")
+        sys.exit(1)
+
     if not os.path.isdir(AUDIO_DIR):
         print(f"[错误] 找不到目录：{AUDIO_DIR}（请在仓库根目录运行）")
         sys.exit(1)
+
+    default_disk = DEFAULT_COVER.lstrip("/")
+    if not os.path.exists(default_disk):
+        warn(f"默认封面不存在：{default_disk}，无封面的歌会裂图")
 
     files = sorted(
         f for f in os.listdir(AUDIO_DIR)
