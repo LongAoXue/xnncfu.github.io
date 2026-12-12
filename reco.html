@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>推荐墙</title>
+<style>
+  :root {
+    --bg: #fafafa;
+    --fg: #222;
+    --sub: #777;
+    --line: #e5e5e5;
+    --accent: #2b7de9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 64px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 15px/1.7 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 680px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .lead { color: var(--sub); font-size: 13px; margin: 0 0 28px; }
+
+  form {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 36px;
+  }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 14px 0 6px; }
+  label:first-of-type { margin-top: 0; }
+  input, select, textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    font: inherit;
+    background: #fff;
+    color: var(--fg);
+  }
+  textarea { resize: vertical; min-height: 76px; }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+
+  button {
+    margin-top: 18px;
+    width: 100%;
+    padding: 11px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+
+  .msg { margin-top: 12px; font-size: 13px; min-height: 20px; }
+  .msg.ok { color: #17803d; }
+  .msg.err { color: #c0392b; }
+
+  h2 { font-size: 16px; margin: 0 0 14px; }
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+  .card h3 { margin: 0 0 4px; font-size: 16px; }
+  .card .meta { font-size: 12px; color: var(--sub); margin-bottom: 8px; }
+  .card p { margin: 0 0 10px; white-space: pre-wrap; word-break: break-word; }
+  .card .foot { font-size: 12px; color: var(--sub); }
+  .empty { color: var(--sub); font-size: 14px; padding: 20px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>推荐墙</h1>
+  <p class="lead">推荐一本你觉得值得看的书，审核后展示。</p>
+
+  <form id="reco-form">
+    <div class="row">
+      <div>
+        <label for="title">书名 *</label>
+        <input id="title" name="title" maxlength="100" required>
+      </div>
+      <div>
+        <label for="author">作者</label>
+        <input id="author" name="author" maxlength="50">
+      </div>
+    </div>
+
+    <label for="category">分类 *</label>
+    <select id="category" name="category" required>
+      <option value="">请选择</option>
+      <option>小说</option>
+      <option>技术</option>
+      <option>历史</option>
+      <option>其他</option>
+    </select>
+
+    <label for="reason">一句话推荐理由 *</label>
+    <textarea id="reason" name="reason" maxlength="300" required
+              placeholder="为什么值得看？限 300 字"></textarea>
+
+    <label for="nickname">你的昵称</label>
+    <input id="nickname" name="nickname" maxlength="30" placeholder="不填就显示「匿名」">
+
+    <button type="submit" id="reco-submit">提交推荐</button>
+    <div class="msg" id="reco-msg"></div>
+  </form>
+
+  <h2>大家推荐的</h2>
+  <div id="reco-list"><div class="empty">加载中…</div></div>
+
+</div>
+<script src="/js/reco.js"></script>
+</body>
+</html>
