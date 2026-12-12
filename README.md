@@ -114,108 +114,48 @@ git clone https://github.com/LongAoXue/wallpapers-web.git
 
 ---
 
-## 五、音乐页
+## 五、音乐
 
-### 5.1 增加歌曲
+在线听歌，音频托管在 GitHub Release，不进仓库。
 
-**第 1 步**：准备好 mp3，命名为下一个序号（当前最大号 +1，三位数补零，如 `003.mp3`）。放进 `audio/` 目录。
+**加歌五步**
 
-**第 2 步**：检查/补全 ID3 标签（歌名、歌手）。工具任选：
+1. 歌丢进 `audio/`，命名 `021-歌名-歌手.mp3`
+2. `.\upload-music.ps1` 传到 Release
+3. `python3 gen_playlist.py --proxy --append` 更新歌单
+4. `git add playlist.json images/covers/` 后提交推送
+5. `Remove-Item audio\*` 清空本地
 
-- Windows：Mp3tag（图形界面，批量改很方便）
-- Linux：`mid3v2 -t "歌名" -a "歌手" audio/003.mp3`
+**核心规则**
 
-**第 3 步**：上传到 Release
+- 文件名开头的数字是唯一 ID，改名不改 ID，位数要一致
+- 标签和封面由 mutagen 自动读取，不用手打、不用备图
+- 文件名是兜底，标签丢了就显示文件名，所以写全
+- `playlist.json` 是真相源，`audio/` 只是暂存区，随时可清空
+- `images/covers/` 永远别清，json 里的封面都指向它
+- 空号不补，删了 021 下次还是 022
 
-```bash
-gh release upload music-v1 audio/003.mp3
-```
+**全量重建**
 
-**第 4 步**：重新生成歌单
-
-```bash
+```powershell
+gh release download music-v1 -D audio --clobber
 python3 gen_playlist.py --proxy
 ```
 
-**第 5 步**：提交推送
+**相关文件**
 
-```bash
-git add playlist.json
-git commit -m "新增歌曲 003"
-git push
-```
+| 文件 | 职责 |
+|:---:|:---:|
+| `gen_playlist.py` | 扫 `audio/` 生成 `playlist.json`，读标签导封面 |
+| `upload-music.ps1` | 增量上传 `audio/` 到 Release，跳过已有 |
+| `playlist.json` | 歌单数据，前端读它渲染 |
+| `images/covers/` | 从音频里导出的封面 |
 
-等 1 分钟左右 Cloudflare 自动部署完成，刷新 `/music` 即可看到。
+- **mutagen 没装会静默降级**：所有歌退化成文件名，一句错都不报。现已改为直接报错退出。
+- **批量传参会被 PowerShell 拆坏**：`gh release upload $Tag @paths` 遇特殊字符报 `no matches found for 'E'`，已改为逐个传。
+- **改名会产生孤儿文件**：Release 上旧文件不自动删，`--append` 会打印清理命令，照着执行。
 
-> **当前最大序号：007**。加歌前先确认，或者跑 `ls audio/ | sort | tail -1` 查一下。
-
-### 5.2 删除歌曲
-
-**第 1 步**：从 Release 删掉音频
-
-```bash
-gh release delete-asset music-v1 003.mp3 -y
-```
-
-**第 2 步**：删本地副本和专属封面（如果有）
-
-```bash
-rm -f audio/003.mp3 images/covers/003.jpg
-```
-
-**第 3 步**：重新生成歌单并推送
-
-```bash
-python3 gen_playlist.py --proxy
-git add playlist.json
-git rm --cached images/covers/003.jpg 2>/dev/null || true
-git commit -m "删除歌曲 003"
-git push
-```
-
-> 删歌后序号会出现空缺（比如 001、002、004）。**这是正常的，不要为了补齐而重命名后面的文件**，否则所有 URL 都变了。
-
-### 5.3 修改歌名 / 歌手
-
-**方式 A：改 ID3 标签（推荐，源头干净）**
-
-```bash
-# Linux
-mid3v2 -t "新的歌名" -a "新的歌手" audio/001.mp3
-
-# Windows 用 Mp3tag 图形界面改
-```
-
-改完重新上传覆盖：
-
-```bash
-gh release upload music-v1 audio/001.mp3 --clobber
-python3 gen_playlist.py --proxy
-git add playlist.json
-git commit -m "修正 001 的歌名"
-git push
-```
-
-**方式 B：直接改 `playlist.json`（临时应急）**
-
-只改 json 不改 ID3 的话，下次跑脚本会被覆盖回去。所以要么改完别再跑脚本，要么就老老实实走方式 A。
-
-### 5.4 更换封面
-
-**默认封面**：`images/covers/default.jpg`，所有没有专属封面的歌都用它。想全局换风格，直接替换这个文件。
-
-**单首专属封面**：放一张图到 `images/covers/`，文件名跟音频同名（`001.mp3` → `001.jpg`），然后重跑脚本：
-
-```bash
-python3 gen_playlist.py --proxy
-git add images/covers/001.jpg playlist.json
-git commit -m "为 001 添加专属封面"
-git push
-```
-
-脚本逻辑是：有 `001.jpg` 就用它，没有就退回 `default.jpg`。
-
----
+详细步骤见 [音乐加歌速查](docs/音乐加歌速查.md)。
 
 ## 六、视频页
 
