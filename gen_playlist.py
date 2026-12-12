@@ -4,16 +4,16 @@
 扫描 audio/ 目录，生成 playlist.json
 
 用法：
-    python gen_playlist.py            # 生成 GitHub Releases 直链（默认）
-    python gen_playlist.py --proxy    # 生成 Pages Functions 反代路径（推荐）
-    python gen_playlist.py --local    # 生成本地路径（本地测试用）
+    python gen_playlist.py --proxy              # 全量重建（默认）
+    python gen_playlist.py --proxy --append     # 只追加新歌，合并进现有 json
+    python gen_playlist.py --local              # 本地测试
 """
 
 import os
 import sys
 import json
 import argparse
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 try:
     from mutagen import File as MutagenFile
@@ -40,7 +40,6 @@ def warn(msg):
 
 
 def parse_filename(filename):
-    """从文件名兜底解析歌名/歌手。空段视为无效，退回整段。"""
     stem = os.path.splitext(filename)[0]
     parts = [p.strip() for p in stem.split("-")]
     if len(parts) >= 3:
@@ -52,7 +51,6 @@ def parse_filename(filename):
 
 
 def read_tags(path):
-    """读内嵌标签，任何异常都返回空串。"""
     if MutagenFile is None:
         return "", ""
     try:
@@ -71,7 +69,6 @@ def read_tags(path):
 
 
 def extract_cover(path):
-    """导出内嵌封面到 covers/，返回 (URL 路径, 磁盘路径)；没有则返回 ("", "")。"""
     if MutagenFile is None:
         return "", ""
     try:
@@ -117,7 +114,6 @@ def extract_cover(path):
     name = os.path.splitext(os.path.basename(path))[0] + ext
     disk = os.path.join(COVER_DIR, name)
 
-    # 内容一致就不重写，避免 mtime 抖动
     need_write = True
     if os.path.exists(disk) and os.path.getsize(disk) == len(data):
         with open(disk, "rb") as fp:
@@ -137,6 +133,10 @@ def build_base(mode):
     return f"https://github.com/{OWNER}/{REPO}/releases/download/{TAG}"
 
 
+def sort_key(entry):
+    return unquote(entry["src"].rsplit("/", 1)[-1])
+
+
 def main():
     parser = argparse.ArgumentParser(description="生成 playlist.json")
     group = parser.add_mutually_exclusive_group()
@@ -144,6 +144,8 @@ def main():
                        help="生成本地路径 /audio/xxx.mp3（本地测试用）")
     group.add_argument("--proxy", action="store_true",
                        help="生成反代路径 /api/audio/xxx.mp3（线上推荐）")
+    parser.add_argument("--append", action="store_true",
+                        help="追加模式：只处理 audio/ 中的新歌，合并进现有 json")
     args = parser.parse_args()
 
     mode = "proxy" if args.proxy else ("local" if args.local else "release")
@@ -151,7 +153,6 @@ def main():
     if MutagenFile is None:
         print("[错误] 未安装 mutagen，无法读取标签和封面。")
         print("       请先运行：python -m pip install mutagen")
-        print("       不装也能跑，但所有歌都会退化成文件名、封面全丢。")
         sys.exit(1)
 
     if not os.path.isdir(AUDIO_DIR):
@@ -174,10 +175,28 @@ def main():
 
     base = build_base(mode)
 
-    songs = []
+    existing = []
+    existing_srcs = set()
+    if args.append and os.path.exists(OUTPUT):
+        try:
+            with open(OUTPUT, encoding="utf-8") as fp:
+                existing = json.load(fp)
+            existing_srcs = {e.get("src", "") for e in existing}
+            print(f"[追加] 已有 {len(existing)} 首，本次只处理新文件")
+        except Exception as e:
+            warn(f"读取现有 {OUTPUT} 失败：{e}，转为全量模式")
+            existing, existing_srcs = [], set()
+
+    new_songs = []
+    skipped = 0
     no_cover = []
 
     for f in files:
+        src = f"{base}/{quote(f)}"
+        if src in existing_srcs:
+            skipped += 1
+            continue
+
         full = os.path.join(AUDIO_DIR, f)
         name_title, name_artist = parse_filename(f)
         tag_title, tag_artist = read_tags(full)
@@ -190,22 +209,31 @@ def main():
         entry = {
             "title":  title,
             "artist": artist,
-            "src":    f"{base}/{quote(f)}"
+            "src":    src
         }
-
         entry["cover"] = cover_url or DEFAULT_COVER
         if not cover_url:
             no_cover.append(f)
 
-        songs.append(entry)
+        new_songs.append(entry)
         mark = "封面✓" if cover_url else "封面✗"
         print(f"  {f}  ->  {title} / {artist or '-'}  [{mark}]")
 
-    with open(OUTPUT, "w", encoding="utf-8") as fp:
-        json.dump(songs, fp, ensure_ascii=False, indent=2)
+    if args.append and skipped:
+        print(f"[跳过] {skipped} 首已在 {OUTPUT} 中")
 
-    print(f"[完成] 共 {len(songs)} 首 -> {OUTPUT}")
-    print(f"[模式] {mode}")
+    if args.append and not new_songs:
+        print("[完成] 没有新增歌曲，文件未改动")
+        return
+
+    merged = existing + new_songs
+    merged.sort(key=sort_key)
+
+    with open(OUTPUT, "w", encoding="utf-8") as fp:
+        json.dump(merged, fp, ensure_ascii=False, indent=2)
+
+    print(f"[完成] 共 {len(merged)} 首 -> {OUTPUT}")
+    print(f"[模式] {mode}{' + 追加' if args.append else ''}")
     if no_cover:
         print(f"[提示] {len(no_cover)} 首无内嵌封面：{', '.join(no_cover)}")
 
