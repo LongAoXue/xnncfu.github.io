@@ -112,5 +112,12 @@
     "artist": "李袁杰",
     "src": "/api/audio/019.flac",
     "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "020",
+    "title": "歌唱祖国",
+    "artist": "东方红乐队",
+    "src": "/api/audio/020-%E6%AD%8C%E5%94%B1%E7%A5%96%E5%9B%BD-%E4%B8%9C%E6%96%B9%E7%BA%A2%E4%B9%90%E9%98%9F.mp3",
+    "cover": "/images/covers/default.jpg"
   }
 ]

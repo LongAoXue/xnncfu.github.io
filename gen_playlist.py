@@ -5,11 +5,15 @@
 
 用法：
     python gen_playlist.py --proxy              # 全量重建（默认）
-    python gen_playlist.py --proxy --append     # 只追加新歌，合并进现有 json
+    python gen_playlist.py --proxy --append     # 只处理新增或改名的，合并进现有 json
     python gen_playlist.py --local              # 本地测试
+
+稳定 ID：文件名开头的连续数字（020、111、10001）。
+改名不改 ID，因此改文件名不会产生重复条目。
 """
 
 import os
+import re
 import sys
 import json
 import argparse
@@ -37,6 +41,20 @@ AUDIO_EXTS    = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac"}
 
 def warn(msg):
     print(f"[警告] {msg}", file=sys.stderr)
+
+
+def extract_id(filename):
+    """文件名开头的连续数字作为稳定 ID。"""
+    stem = os.path.splitext(os.path.basename(filename))[0]
+    m = re.match(r"^(\d+)", stem)
+    return m.group(1) if m else ""
+
+
+def id_from_src(src):
+    """从 src 反推 ID，兼容没有 id 字段的老数据。"""
+    if not src:
+        return ""
+    return extract_id(unquote(src.rsplit("/", 1)[-1]))
 
 
 def parse_filename(filename):
@@ -134,7 +152,27 @@ def build_base(mode):
 
 
 def sort_key(entry):
-    return unquote(entry["src"].rsplit("/", 1)[-1])
+    eid = entry.get("id") or id_from_src(entry.get("src", ""))
+    if eid.isdigit():
+        return (0, int(eid), entry.get("src", ""))
+    return (1, 0, entry.get("src", ""))
+
+
+def make_entry(f, base):
+    full = os.path.join(AUDIO_DIR, f)
+    name_title, name_artist = parse_filename(f)
+    tag_title, tag_artist = read_tags(full)
+    title = tag_title or name_title
+    artist = tag_artist or name_artist
+    cover_url, _ = extract_cover(full)
+    entry = {
+        "id":     extract_id(f),
+        "title":  title,
+        "artist": artist,
+        "src":    f"{base}/{quote(f)}",
+        "cover":  cover_url or DEFAULT_COVER,
+    }
+    return entry, bool(cover_url)
 
 
 def main():
@@ -145,7 +183,7 @@ def main():
     group.add_argument("--proxy", action="store_true",
                        help="生成反代路径 /api/audio/xxx.mp3（线上推荐）")
     parser.add_argument("--append", action="store_true",
-                        help="追加模式：只处理 audio/ 中的新歌，合并进现有 json")
+                        help="只处理新增或改名的文件，合并进现有 json")
     args = parser.parse_args()
 
     mode = "proxy" if args.proxy else ("local" if args.local else "release")
@@ -168,74 +206,112 @@ def main():
         if os.path.splitext(f)[1].lower() in AUDIO_EXTS
         and not f.startswith(".")
     )
-
     if not files:
         print(f"[错误] {AUDIO_DIR}/ 里没有音频文件")
         sys.exit(1)
 
+    # 同一目录下 ID 重复，先警告
+    seen = {}
+    for f in files:
+        fid = extract_id(f)
+        if not fid:
+            continue
+        if fid in seen:
+            warn(f"ID 重复：{fid} 同时出现在 {seen[fid]} 和 {f}")
+        else:
+            seen[fid] = f
+
     base = build_base(mode)
 
+    # ---------- 全量重建 ----------
+    if not args.append:
+        songs, no_cover = [], []
+        for f in files:
+            entry, has_cover = make_entry(f, base)
+            songs.append(entry)
+            if not has_cover:
+                no_cover.append(f)
+            mark = "封面✓" if has_cover else "封面✗"
+            print(f"  {f}  ->  {entry['title']} / {entry['artist'] or '-'}  [{mark}]")
+
+        songs.sort(key=sort_key)
+        with open(OUTPUT, "w", encoding="utf-8") as fp:
+            json.dump(songs, fp, ensure_ascii=False, indent=2)
+
+        print(f"[完成] 共 {len(songs)} 首 -> {OUTPUT}")
+        print(f"[模式] {mode}")
+        if no_cover:
+            print(f"[提示] {len(no_cover)} 首无内嵌封面：{', '.join(no_cover)}")
+        return
+
+    # ---------- 追加 / 更新 ----------
     existing = []
-    existing_srcs = set()
-    if args.append and os.path.exists(OUTPUT):
+    if os.path.exists(OUTPUT):
         try:
             with open(OUTPUT, encoding="utf-8") as fp:
                 existing = json.load(fp)
-            existing_srcs = {e.get("src", "") for e in existing}
-            print(f"[追加] 已有 {len(existing)} 首，本次只处理新文件")
         except Exception as e:
-            warn(f"读取现有 {OUTPUT} 失败：{e}，转为全量模式")
-            existing, existing_srcs = [], set()
+            warn(f"读取 {OUTPUT} 失败：{e}，转为全量重建")
+            existing = []
 
-    new_songs = []
-    skipped = 0
-    no_cover = []
+    by_id, by_src = {}, {}
+    for e in existing:
+        src = e.get("src", "")
+        by_src[src] = e
+        eid = e.get("id") or id_from_src(src)
+        if eid:
+            by_id[eid] = e
+
+    added = updated = unchanged = 0
+    orphans = []
 
     for f in files:
+        fid = extract_id(f)
         src = f"{base}/{quote(f)}"
-        if src in existing_srcs:
-            skipped += 1
+
+        old = by_id.get(fid) if fid else None
+        if old is None:
+            old = by_src.get(src)
+
+        if old is not None and old.get("src") == src:
+            unchanged += 1
             continue
 
-        full = os.path.join(AUDIO_DIR, f)
-        name_title, name_artist = parse_filename(f)
-        tag_title, tag_artist = read_tags(full)
+        entry, has_cover = make_entry(f, base)
+        mark = "封面✓" if has_cover else "封面✗"
 
-        title = tag_title or name_title
-        artist = tag_artist or name_artist
+        if old is not None:
+            old_src = old.get("src", "")
+            if old_src and old_src != src:
+                orphans.append(old_src)
+            old.clear()
+            old.update(entry)
+            updated += 1
+            print(f"  ~ {f}  ->  {entry['title']} / {entry['artist'] or '-'}  [{mark}] 更新")
+        else:
+            existing.append(entry)
+            added += 1
+            print(f"  + {f}  ->  {entry['title']} / {entry['artist'] or '-'}  [{mark}] 新增")
 
-        cover_url, _ = extract_cover(full)
-
-        entry = {
-            "title":  title,
-            "artist": artist,
-            "src":    src
-        }
-        entry["cover"] = cover_url or DEFAULT_COVER
-        if not cover_url:
-            no_cover.append(f)
-
-        new_songs.append(entry)
-        mark = "封面✓" if cover_url else "封面✗"
-        print(f"  {f}  ->  {title} / {artist or '-'}  [{mark}]")
-
-    if args.append and skipped:
-        print(f"[跳过] {skipped} 首已在 {OUTPUT} 中")
-
-    if args.append and not new_songs:
-        print("[完成] 没有新增歌曲，文件未改动")
+    if added == 0 and updated == 0:
+        print(f"[完成] 没有变化，{OUTPUT} 未改动（已有 {len(existing)} 首）")
         return
 
-    merged = existing + new_songs
-    merged.sort(key=sort_key)
-
+    existing.sort(key=sort_key)
     with open(OUTPUT, "w", encoding="utf-8") as fp:
-        json.dump(merged, fp, ensure_ascii=False, indent=2)
+        json.dump(existing, fp, ensure_ascii=False, indent=2)
 
-    print(f"[完成] 共 {len(merged)} 首 -> {OUTPUT}")
-    print(f"[模式] {mode}{' + 追加' if args.append else ''}")
-    if no_cover:
-        print(f"[提示] {len(no_cover)} 首无内嵌封面：{', '.join(no_cover)}")
+    print(f"[完成] 共 {len(existing)} 首（新增 {added} / 更新 {updated} / 未变 {unchanged}）-> {OUTPUT}")
+    print(f"[模式] {mode} + 追加")
+
+    if orphans:
+        print("\n[注意] 以下旧文件已不在 json 中，但仍留在 Release 上：")
+        for s in orphans:
+            print(f"       {unquote(s.rsplit('/', 1)[-1])}")
+        print("       清理命令：")
+        for s in orphans:
+            name = unquote(s.rsplit('/', 1)[-1])
+            print(f"       gh release delete-asset {TAG} \"{name}\" -y")
 
 
 if __name__ == "__main__":

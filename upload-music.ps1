@@ -71,11 +71,13 @@ Write-Host "[3/3] 上传..." -ForegroundColor Cyan
 
 if ($toAdd.Count -gt 0) {
     Write-Host "  -> 新增 $($toAdd.Count) 个"
-    $paths = $toAdd | ForEach-Object { $_.FullName }
-    gh release upload $Tag @paths
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "[错误] 新增上传失败（退出码 $LASTEXITCODE）" -ForegroundColor Red
-        exit $LASTEXITCODE
+    foreach ($f in $toAdd) {
+        Write-Host "     + $($f.Name)"
+        gh release upload $Tag -- $f.FullName
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[错误] $($f.Name) 上传失败（退出码 $LASTEXITCODE）" -ForegroundColor Red
+            exit $LASTEXITCODE
+        }
     }
 }
 
