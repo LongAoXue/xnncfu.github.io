@@ -87,7 +87,11 @@
   .msg.err{color:var(--bad)}
 
   h2{font-size:15px;letter-spacing:1px;color:var(--dim);font-weight:500;margin:0 0 14px}
+
   .card{
+    display:block;
+    text-decoration:none;
+    color:inherit;
     background:var(--panel);
     border:1px solid var(--line);
     border-radius:14px;
@@ -95,11 +99,24 @@
     margin-bottom:12px;
     backdrop-filter:blur(18px) saturate(140%);
     -webkit-backdrop-filter:blur(18px) saturate(140%);
+    transition:border-color .2s,background .2s,transform .15s;
+  }
+  a.card:hover{
+    border-color:rgba(94,234,212,.35);
+    background:rgba(255,255,255,.068);
+    transform:translateY(-2px);
   }
   .card h3{margin:0 0 4px;font-size:16px;letter-spacing:.5px}
   .card .meta{font-size:12px;color:var(--accent-2);margin-bottom:8px}
   .card p{margin:0 0 10px;white-space:pre-wrap;word-break:break-word;color:#c9d3e6}
-  .card .foot{font-size:12px;color:var(--dim)}
+  .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .tags span{
+    font-size:11px;letter-spacing:.3px;
+    color:var(--accent);
+    border:1px solid rgba(94,234,212,.3);
+    background:rgba(94,234,212,.07);
+    padding:1px 9px;border-radius:999px;
+  }
   .empty{color:var(--dim);font-size:14px;padding:20px 0}
 
   .back-home{
@@ -126,12 +143,12 @@
 <div class="wrap">
 
   <h1>推荐墙</h1>
-  <p class="lead">推荐一本你觉得值得看的书，审核后展示。</p>
+  <p class="lead">分享一篇长文，审核后展示。</p>
 
   <form id="reco-form">
     <div class="row">
       <div>
-        <label for="title">书名 *</label>
+        <label for="title">标题 *</label>
         <input id="title" name="title" maxlength="100" required>
       </div>
       <div>
@@ -149,18 +166,18 @@
       <option>其他</option>
     </select>
 
-    <label for="reason">一句话推荐理由 *</label>
+    <label for="reason">正文 *</label>
     <textarea id="reason" name="reason" maxlength="10000" required
               placeholder="支持 Markdown 语法。可以直接粘贴整篇 md 原文。"></textarea>
 
     <label for="nickname">你的昵称</label>
     <input id="nickname" name="nickname" maxlength="30" placeholder="不填就显示「匿名」">
 
-    <button type="submit" id="reco-submit">提交推荐</button>
+    <button type="submit" id="reco-submit">提交</button>
     <div class="msg" id="reco-msg"></div>
   </form>
 
-  <h2>大家推荐的</h2>
+  <h2>文章</h2>
   <div id="reco-list"><div class="empty">加载中…</div></div>
 
 </div>

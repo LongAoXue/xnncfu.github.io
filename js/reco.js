@@ -9,61 +9,52 @@ function setMsg(text, type) {
   msgEl.className = 'msg' + (type ? ' ' + type : '');
 }
 
-function fmtDate(s) {
-  if (!s) return '';
-  const d = new Date(s.replace(' ', 'T') + 'Z');   // D1 存的是 UTC
-  if (isNaN(d.getTime())) return s;
-  return d.toLocaleDateString('zh-CN');
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
 }
 
 function render(items) {
   listEl.innerHTML = '';
   if (!items.length) {
-    const p = document.createElement('div');
-    p.className = 'empty';
-    p.textContent = '还没有推荐，来做第一个吧。';
-    listEl.appendChild(p);
+    listEl.appendChild(el('div', 'empty', '还没有文章。'));
     return;
   }
 
   for (const it of items) {
-    const card = document.createElement('div');
-    card.className = 'card';
+    const a = document.createElement('a');
+    a.className = 'card';
+    a.href = '/post?id=' + encodeURIComponent(it.file);
 
-    const h = document.createElement('h3');
-    h.textContent = it.title;
-    card.appendChild(h);
+    a.appendChild(el('h3', null, it.title));
 
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    meta.textContent = [it.author, it.category].filter(Boolean).join(' · ');
-    card.appendChild(meta);
+    const meta = [it.author, it.date].filter(Boolean).join(' · ');
+    if (meta) a.appendChild(el('div', 'meta', meta));
 
-    const p = document.createElement('p');
-    p.textContent = it.reason;
-    card.appendChild(p);
+    if (it.summary) a.appendChild(el('p', null, it.summary));
 
-    const foot = document.createElement('div');
-    foot.className = 'foot';
-    foot.textContent = (it.nickname || '匿名') + ' · ' + fmtDate(it.created_at);
-    card.appendChild(foot);
+    const tags = Array.isArray(it.tags) ? it.tags : [];
+    if (tags.length) {
+      const box = el('div', 'tags');
+      tags.forEach(t => box.appendChild(el('span', null, t)));
+      a.appendChild(box);
+    }
 
-    listEl.appendChild(card);
+    listEl.appendChild(a);
   }
 }
 
 async function loadList() {
   try {
-    const res  = await fetch('/api/reco/list');
+    const res = await fetch('/docs/posts/index.json', { cache: 'no-cache' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    if (!data.ok) throw new Error(data.msg || '加载失败');
     render(data.items || []);
   } catch (e) {
     listEl.innerHTML = '';
-    const p = document.createElement('div');
-    p.className = 'empty';
-    p.textContent = '加载失败：' + e.message;
-    listEl.appendChild(p);
+    listEl.appendChild(el('div', 'empty', '加载失败：' + e.message));
   }
 }
 
@@ -78,9 +69,9 @@ form.addEventListener('submit', async (e) => {
     nickname: form.nickname.value.trim()
   };
 
-  if (!payload.title)    return setMsg('书名不能为空', 'err');
+  if (!payload.title)    return setMsg('标题不能为空', 'err');
   if (!payload.category) return setMsg('请选择分类', 'err');
-  if (!payload.reason)   return setMsg('推荐理由不能为空', 'err');
+  if (!payload.reason)   return setMsg('正文不能为空', 'err');
 
   submitBtn.disabled = true;
   submitBtn.textContent = '提交中…';
@@ -96,16 +87,14 @@ form.addEventListener('submit', async (e) => {
 
     if (!data.ok) throw new Error(data.msg || '提交失败');
 
-    setMsg('已提交，等待审核。通过后会出现在下方。', 'ok');
+    setMsg('已提交，等待审核。', 'ok');
     form.reset();
   } catch (err) {
     setMsg(err.message, 'err');
   } finally {
     submitBtn.disabled = false;
-    submitBtn.textContent = '提交推荐';
+    submitBtn.textContent = '提交';
   }
 });
 
 loadList();
-
-// 盲测-20261213-abc
