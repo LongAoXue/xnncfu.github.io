@@ -31,7 +31,7 @@ export async function onRequestPost({ request, env }) {
   // 长度上限，防止有人塞几十万字
   if (title.length > 100)    return json({ ok: false, msg: '书名太长' }, 400);
   if (author.length > 50)    return json({ ok: false, msg: '作者名太长' }, 400);
-  if (reason.length > 300)   return json({ ok: false, msg: '理由限 300 字以内' }, 400);
+  if (reason.length > 10000) return json({ ok: false, msg: '内容限 10000 字以内' }, 400);
   if (nickname.length > 30)  return json({ ok: false, msg: '昵称太长' }, 400);
 
   await env.DB

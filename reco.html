@@ -54,7 +54,7 @@
     transition:border-color .2s,box-shadow .2s;
   }
   input::placeholder,textarea::placeholder{color:rgba(139,151,176,.7)}
-  textarea{resize:vertical;min-height:78px}
+  textarea{resize:vertical;min-height:260px}
   select option{background:#101728;color:var(--text)}
   input:focus,select:focus,textarea:focus{
     outline:none;
@@ -150,8 +150,8 @@
     </select>
 
     <label for="reason">一句话推荐理由 *</label>
-    <textarea id="reason" name="reason" maxlength="300" required
-              placeholder="为什么值得看？限 300 字"></textarea>
+    <textarea id="reason" name="reason" maxlength="10000" required
+              placeholder="支持 Markdown 语法。可以直接粘贴整篇 md 原文。"></textarea>
 
     <label for="nickname">你的昵称</label>
     <input id="nickname" name="nickname" maxlength="30" placeholder="不填就显示「匿名」">
