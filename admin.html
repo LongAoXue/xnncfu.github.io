@@ -25,13 +25,13 @@
   }
   .wrap { max-width: 780px; margin: 0 auto; }
   h1 { font-size: 20px; margin: 0 0 4px; }
-  .lead { color: var(--sub); font-size: 13px; margin: 0 0 24px; }
+  .lead { color: var(--sub); font-size: 13px; margin: 0 0 20px; }
 
   .bar {
     display: flex;
     gap: 10px;
     align-items: center;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
     flex-wrap: wrap;
   }
   .bar input {
@@ -58,6 +58,23 @@
   }
   .bar button:disabled { opacity: .5; cursor: default; }
 
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    padding: 7px 16px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--sub);
+    font: inherit;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .tab.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
   .msg { font-size: 13px; min-height: 20px; margin-bottom: 12px; }
   .msg.ok { color: var(--ok); }
   .msg.err { color: var(--bad); }
@@ -75,7 +92,7 @@
     margin: 0 0 12px;
     white-space: pre-wrap;
     word-break: break-word;
-    max-height: 220px;
+    max-height: 240px;
     overflow-y: auto;
     padding: 10px 12px;
     background: #fbfbfb;
@@ -105,12 +122,17 @@
 <div class="wrap">
 
   <h1>推荐墙 · 审核</h1>
-  <p class="lead">通过后才会出现在前台。前台有 60 秒缓存，通过后稍等一下。</p>
+  <p class="lead">「待审」里通过后，条目移到「已通过」。精修发布前，随时可以从「已通过」复制原文。</p>
 
   <div class="bar">
     <input id="token" type="password" placeholder="输入口令" autocomplete="current-password">
     <button id="btn-load">加载</button>
     <button id="btn-clear" class="ghost">清除口令</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" data-status="pending">待审</button>
+    <button class="tab" data-status="approved">已通过</button>
   </div>
 
   <div class="msg" id="msg"></div>
@@ -124,8 +146,10 @@
   const clearBtn = document.getElementById('btn-clear');
   const msgEl = document.getElementById('msg');
   const listEl = document.getElementById('list');
+  const tabs = Array.from(document.querySelectorAll('.tab'));
 
   const KEY = 'reco_admin_token';
+  let currentStatus = 'pending';
 
   function setMsg(text, type) {
     msgEl.textContent = text || '';
@@ -190,10 +214,26 @@
     ].join('\n');
   }
 
+  function makeCopyBtn(it) {
+    const btn = document.createElement('button');
+    btn.className = 'copy';
+    btn.textContent = '复制原文';
+    btn.onclick = async () => {
+      try {
+        await copyText(buildMd(it));
+        btn.textContent = '已复制';
+        setTimeout(() => { btn.textContent = '复制原文'; }, 1500);
+      } catch {
+        setMsg('复制失败，手动选中吧', 'err');
+      }
+    };
+    return btn;
+  }
+
   function render(items) {
     listEl.innerHTML = '';
     if (!items.length) {
-      renderEmpty('没有待审的推荐。');
+      renderEmpty(currentStatus === 'pending' ? '没有待审的推荐。' : '还没有通过审核的条目。');
       return;
     }
 
@@ -222,39 +262,32 @@
       const actions = document.createElement('div');
       actions.className = 'actions';
 
-      const copy = document.createElement('button');
-      copy.className = 'copy';
-      copy.textContent = '复制原文';
-      copy.onclick = async () => {
-        try {
-          await copyText(buildMd(it));
-          copy.textContent = '已复制';
-          setTimeout(() => { copy.textContent = '复制原文'; }, 1500);
-        } catch {
-          setMsg('复制失败，手动选中吧', 'err');
-        }
-      };
+      actions.appendChild(makeCopyBtn(it));
 
-      const pass = document.createElement('button');
-      pass.className = 'pass';
-      pass.textContent = '通过';
-      pass.onclick = () => review(it.id, 'approve', pass, drop);
+      if (currentStatus === 'pending') {
+        const pass = document.createElement('button');
+        pass.className = 'pass';
+        pass.textContent = '通过';
+        pass.onclick = () => review(it.id, 'approve', pass, drop);
 
-      const drop = document.createElement('button');
-      drop.className = 'drop';
-      drop.textContent = '拒绝';
-      drop.onclick = () => review(it.id, 'reject', pass, drop);
+        const drop = document.createElement('button');
+        drop.className = 'drop';
+        drop.textContent = '拒绝';
+        drop.onclick = () => review(it.id, 'reject', pass, drop);
 
-      actions.appendChild(copy);
-      actions.appendChild(pass);
-      actions.appendChild(drop);
+        actions.appendChild(pass);
+        actions.appendChild(drop);
+      }
+
       card.appendChild(actions);
-
       listEl.appendChild(card);
     }
   }
 
-  async function load() {
+  async function load(status) {
+    if (status) currentStatus = status;
+    tabs.forEach(t => t.classList.toggle('active', t.dataset.status === currentStatus));
+
     const token = getToken();
     if (!token) {
       setMsg('先输入口令', 'err');
@@ -266,7 +299,7 @@
     setMsg('加载中…');
 
     try {
-      const res = await fetch('/api/reco/pending', {
+      const res = await fetch('/api/reco/' + currentStatus, {
         headers: { 'Authorization': 'Bearer ' + token }
       });
       const data = await res.json();
@@ -279,7 +312,7 @@
       }
       if (!data.ok) throw new Error(data.msg || '加载失败');
 
-      setMsg('待审 ' + data.items.length + ' 条', 'ok');
+      setMsg((currentStatus === 'pending' ? '待审 ' : '已通过 ') + data.items.length + ' 条', 'ok');
       render(data.items);
     } catch (e) {
       setMsg('加载失败：' + e.message, 'err');
@@ -322,7 +355,11 @@
     }
   }
 
-  loadBtn.addEventListener('click', load);
+  loadBtn.addEventListener('click', () => load());
+
+  tabs.forEach(t => {
+    t.addEventListener('click', () => load(t.dataset.status));
+  });
 
   tokenEl.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') load();
