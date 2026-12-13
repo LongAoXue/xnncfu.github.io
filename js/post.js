@@ -72,13 +72,25 @@
       .replace(/>/g, '&gt;');
   }
 
+  function looksLikeHtml(text) {
+    var head = text.slice(0, 256).replace(/^\uFEFF/, '').trim().toLowerCase();
+    return head.indexOf('<!doctype') === 0 ||
+           head.indexOf('<html') === 0 ||
+           head.indexOf('<head') === 0;
+  }
+
   fetch('/docs/posts/' + encodeURIComponent(id), { cache: 'no-cache' })
     .then(function (res) {
-      if (res.ok) return res.text();
-      if (res.status === 404) throw new Error('文章不存在');
-      throw new Error('读取失败（HTTP ' + res.status + '）');
+      if (!res.ok) {
+        if (res.status === 404) throw new Error('文章不存在');
+        throw new Error('读取失败（HTTP ' + res.status + '）');
+      }
+      return res.text();
     })
     .then(function (text) {
+      if (!text || !text.trim()) throw new Error('文章是空的');
+      if (looksLikeHtml(text)) throw new Error('文章不存在');
+
       var parsed = parseFrontMatter(text);
       var meta = parsed.meta;
 
