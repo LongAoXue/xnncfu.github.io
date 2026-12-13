@@ -85,6 +85,10 @@
         if (res.status === 404) throw new Error('文章不存在');
         throw new Error('读取失败（HTTP ' + res.status + '）');
       }
+      var ct = res.headers.get('content-type') || '';
+      if (ct.indexOf('text/markdown') === -1 && ct.indexOf('text/plain') === -1) {
+        throw new Error('文章不存在');
+      }
       return res.text();
     })
     .then(function (text) {
