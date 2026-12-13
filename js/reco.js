@@ -1,8 +1,16 @@
 // js/reco.js
+const TOKEN_KEY = 'reco_admin_token';
+
 const form      = document.getElementById('reco-form');
 const listEl    = document.getElementById('reco-list');
+const todoSlot  = document.getElementById('todo-slot');
 const msgEl     = document.getElementById('reco-msg');
 const submitBtn = document.getElementById('reco-submit');
+const mask      = document.getElementById('mask');
+const btnOpen   = document.getElementById('btn-open');
+const btnClose  = document.getElementById('btn-close');
+
+/* ---------- 工具 ---------- */
 
 function setMsg(text, type) {
   msgEl.textContent = text;
@@ -16,7 +24,33 @@ function el(tag, cls, text) {
   return n;
 }
 
-function render(items) {
+/* ---------- 模态框 ---------- */
+
+function openModal() {
+  mask.classList.add('show');
+  document.body.classList.add('modal-open');
+  setTimeout(() => document.getElementById('title').focus(), 60);
+}
+
+function closeModal() {
+  mask.classList.remove('show');
+  document.body.classList.remove('modal-open');
+}
+
+btnOpen.addEventListener('click', openModal);
+btnClose.addEventListener('click', closeModal);
+
+mask.addEventListener('click', (e) => {
+  if (e.target === mask) closeModal();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && mask.classList.contains('show')) closeModal();
+});
+
+/* ---------- 文章列表 ---------- */
+
+function renderList(items) {
   listEl.innerHTML = '';
   if (!items.length) {
     listEl.appendChild(el('div', 'empty', '还没有文章。'));
@@ -51,12 +85,61 @@ async function loadList() {
     const res = await fetch('/docs/posts/index.json', { cache: 'no-cache' });
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
-    render(data.items || []);
+    renderList(data.items || []);
   } catch (e) {
     listEl.innerHTML = '';
     listEl.appendChild(el('div', 'empty', '加载失败：' + e.message));
   }
 }
+
+/* ---------- 待办横幅 ---------- */
+
+function renderTodo(items) {
+  todoSlot.innerHTML = '';
+
+  const box = el('div', 'todo');
+
+  const head = el('div', 'todo-head');
+  const left = document.createElement('span');
+  left.innerHTML = '<b>' + items.length + '</b> 篇已通过，待精修发布';
+  head.appendChild(left);
+
+  const link = el('a', null, '去处理 →');
+  link.href = '/admin.html';
+  head.appendChild(link);
+
+  box.appendChild(head);
+
+  const ul = document.createElement('ul');
+  items.slice(0, 5).forEach(it => {
+    ul.appendChild(el('li', null, it.title));
+  });
+  if (items.length > 5) {
+    ul.appendChild(el('li', null, '……还有 ' + (items.length - 5) + ' 篇'));
+  }
+  box.appendChild(ul);
+
+  todoSlot.appendChild(box);
+}
+
+async function loadTodo() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) return;
+
+  try {
+    const res = await fetch('/api/reco/approved?status=approved', {
+      headers: { 'Authorization': 'Bearer ' + token }
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.ok || !data.items || !data.items.length) return;
+    renderTodo(data.items);
+  } catch {
+    /* 静默失败，不影响列表 */
+  }
+}
+
+/* ---------- 投稿 ---------- */
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -89,6 +172,7 @@ form.addEventListener('submit', async (e) => {
 
     setMsg('已提交，等待审核。', 'ok');
     form.reset();
+    setTimeout(closeModal, 1200);
   } catch (err) {
     setMsg(err.message, 'err');
   } finally {
@@ -97,4 +181,7 @@ form.addEventListener('submit', async (e) => {
   }
 });
 
+/* ---------- 启动 ---------- */
+
 loadList();
+loadTodo();

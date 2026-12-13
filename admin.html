@@ -160,7 +160,7 @@
   }
 
   function getToken() {
-    return tokenEl.value.trim() || sessionStorage.getItem(KEY) || '';
+    return tokenEl.value.trim() || localStorage.getItem(KEY) || '';
   }
 
   function fmtDate(s) {
@@ -306,7 +306,7 @@
       setMsg('先输入口令', 'err');
       return;
     }
-    sessionStorage.setItem(KEY, token);
+    localStorage.setItem(KEY, token);
 
     loadBtn.disabled = true;
     setMsg('加载中…');
@@ -322,7 +322,7 @@
       const data = await res.json();
 
       if (res.status === 401) {
-        sessionStorage.removeItem(KEY);
+        localStorage.removeItem(KEY);
         setMsg('口令不对', 'err');
         renderEmpty('口令不对，重新输入。');
         return;
@@ -357,7 +357,7 @@
       const data = await res.json();
 
       if (res.status === 401) {
-        sessionStorage.removeItem(KEY);
+        localStorage.removeItem(KEY);
         setMsg('口令失效，重新输入', 'err');
         return;
       }
@@ -395,7 +395,7 @@
       const data = await res.json();
 
       if (res.status === 401) {
-        sessionStorage.removeItem(KEY);
+        localStorage.removeItem(KEY);
         setMsg('口令失效，重新输入', 'err');
         return;
       }
@@ -421,13 +421,13 @@
   });
 
   clearBtn.addEventListener('click', () => {
-    sessionStorage.removeItem(KEY);
+    localStorage.removeItem(KEY);
     tokenEl.value = '';
     setMsg('口令已清除');
     renderEmpty('输入口令后点「加载」');
   });
 
-  const saved = sessionStorage.getItem(KEY);
+  const saved = localStorage.getItem(KEY);
   if (saved) {
     tokenEl.value = saved;
     load();
