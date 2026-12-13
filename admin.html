@@ -58,7 +58,7 @@
   }
   .bar button:disabled { opacity: .5; cursor: default; }
 
-  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
   .tab {
     padding: 7px 16px;
     border: 1px solid var(--line);
@@ -113,6 +113,7 @@
   .actions .pass { background: var(--ok); color: #fff; border-color: var(--ok); }
   .actions .drop { color: var(--bad); border-color: #f0c8c2; }
   .actions .copy { color: var(--fg); }
+  .actions .del { color: var(--bad); border-color: #f0c8c2; }
   .actions button:disabled { opacity: .5; cursor: default; }
 
   .empty { color: var(--sub); font-size: 14px; padding: 24px 0; text-align: center; }
@@ -122,7 +123,7 @@
 <div class="wrap">
 
   <h1>推荐墙 · 审核</h1>
-  <p class="lead">「待审」里通过后，条目移到「已通过」。精修发布前，随时可以从「已通过」复制原文。</p>
+  <p class="lead">「待审」通过后移到「已通过」。精修发布前随时可取原文；发布完记得删掉，保持干净。</p>
 
   <div class="bar">
     <input id="token" type="password" placeholder="输入口令" autocomplete="current-password">
@@ -133,6 +134,7 @@
   <div class="tabs">
     <button class="tab active" data-status="pending">待审</button>
     <button class="tab" data-status="approved">已通过</button>
+    <button class="tab" data-status="rejected">已拒绝</button>
   </div>
 
   <div class="msg" id="msg"></div>
@@ -149,6 +151,7 @@
   const tabs = Array.from(document.querySelectorAll('.tab'));
 
   const KEY = 'reco_admin_token';
+  const LABEL = { pending: '待审', approved: '已通过', rejected: '已拒绝' };
   let currentStatus = 'pending';
 
   function setMsg(text, type) {
@@ -233,7 +236,9 @@
   function render(items) {
     listEl.innerHTML = '';
     if (!items.length) {
-      renderEmpty(currentStatus === 'pending' ? '没有待审的推荐。' : '还没有通过审核的条目。');
+      renderEmpty(currentStatus === 'pending'
+        ? '没有待审的推荐。'
+        : '「' + LABEL[currentStatus] + '」里没有条目。');
       return;
     }
 
@@ -262,7 +267,9 @@
       const actions = document.createElement('div');
       actions.className = 'actions';
 
-      actions.appendChild(makeCopyBtn(it));
+      if (currentStatus !== 'rejected') {
+        actions.appendChild(makeCopyBtn(it));
+      }
 
       if (currentStatus === 'pending') {
         const pass = document.createElement('button');
@@ -277,6 +284,12 @@
 
         actions.appendChild(pass);
         actions.appendChild(drop);
+      } else {
+        const del = document.createElement('button');
+        del.className = 'del';
+        del.textContent = '彻底删除';
+        del.onclick = () => remove(it, del);
+        actions.appendChild(del);
       }
 
       card.appendChild(actions);
@@ -298,8 +311,12 @@
     loadBtn.disabled = true;
     setMsg('加载中…');
 
+    const endpoint = currentStatus === 'pending'
+      ? '/api/reco/pending'
+      : '/api/reco/approved?status=' + currentStatus;
+
     try {
-      const res = await fetch('/api/reco/' + currentStatus, {
+      const res = await fetch(endpoint, {
         headers: { 'Authorization': 'Bearer ' + token }
       });
       const data = await res.json();
@@ -312,7 +329,7 @@
       }
       if (!data.ok) throw new Error(data.msg || '加载失败');
 
-      setMsg((currentStatus === 'pending' ? '待审 ' : '已通过 ') + data.items.length + ' 条', 'ok');
+      setMsg(LABEL[currentStatus] + ' ' + data.items.length + ' 条', 'ok');
       render(data.items);
     } catch (e) {
       setMsg('加载失败：' + e.message, 'err');
@@ -352,6 +369,44 @@
       setMsg('操作失败：' + e.message, 'err');
       passBtn.disabled = false;
       dropBtn.disabled = false;
+    }
+  }
+
+  async function remove(it, btn) {
+    const token = getToken();
+    if (!token) return;
+
+    if (!window.confirm('彻底删除《' + it.title + '》？\n此操作不可恢复，D1 里的原文会一并消失。')) {
+      return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = '删除中…';
+
+    try {
+      const res = await fetch('/api/reco/delete', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify({ id: it.id })
+      });
+      const data = await res.json();
+
+      if (res.status === 401) {
+        sessionStorage.removeItem(KEY);
+        setMsg('口令失效，重新输入', 'err');
+        return;
+      }
+      if (!data.ok) throw new Error(data.msg || '删除失败');
+
+      setMsg(data.msg, 'ok');
+      load();
+    } catch (e) {
+      setMsg('删除失败：' + e.message, 'err');
+      btn.disabled = false;
+      btn.textContent = '彻底删除';
     }
   }
 

@@ -24,14 +24,19 @@ export async function onRequestGet({ request, env }) {
     return json({ ok: false, msg: '口令不对' }, 401);
   }
 
+  const url = new URL(request.url);
+  let status = url.searchParams.get('status') || 'approved';
+  if (status !== 'approved' && status !== 'rejected') status = 'approved';
+
   const { results } = await env.DB
     .prepare(
       `SELECT id, title, author, category, reason, nickname, created_at
        FROM recommendations
-       WHERE status = 'approved'
+       WHERE status = ?
        ORDER BY created_at DESC
        LIMIT 200`
     )
+    .bind(status)
     .all();
 
   return json({ ok: true, items: results });
