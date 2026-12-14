@@ -24,7 +24,10 @@ export async function onRequest({ request, params }) {
   const headers = new Headers();
   headers.set('Content-Type', 'audio/mpeg');          // 关键：告诉浏览器这是音频
   headers.set('Accept-Ranges', 'bytes');              // 关键：支持分段
-  headers.set('Cache-Control', 'public, max-age=86400');
+  // 门禁是私有站点，不能让 Cloudflare 边缘缓存这份音频：
+  // public 会让缓存绕过 middleware，未登录也能拿到已经缓存过的那一份
+  headers.set('Cache-Control', 'private, max-age=86400');
+
 
   const contentRange = upstream.headers.get('Content-Range');
   if (contentRange) headers.set('Content-Range', contentRange);
