@@ -93,6 +93,7 @@ let tab = 'local';     // local | online | fav
 let filterText = '';   // 右栏筛选框
 let isPlaying = false;
 let playRequested = false; // 用户是否点过播放（用来区分"预取失败"和"真有歌放不出来"）
+let loadFailed = false;    // 当前这首是否加载失败（避免被"待播放"覆盖状态标签）
 
 /* ---------- 4. 曲目规范化 ---------- */
 
@@ -636,6 +637,7 @@ function loadTrack(track, autoplay) {
   if (!track) return;
 
   current = track;
+  loadFailed = false;          // 换歌就清掉上一次的失败状态
   audio.src = streamUrl(track);
 
   trackTitle.textContent = track.title;
@@ -684,7 +686,12 @@ function play() {
     .then(() => setPlaying(true))
     .catch((err) => {
       setPlaying(false);
-      toast('播放失败：' + (err && err.name === 'NotAllowedError' ? '需要先点一下页面' : '音频地址不可用'));
+      // 在线歌的具体原因由 audio 的 error 处理器读取函数层提示后统一弹出，这里不重复弹
+      if (err && err.name === 'NotAllowedError') {
+        toast('播放失败：需要先点一下页面');
+      } else if (!(current && current.kind === 'online')) {
+        toast('播放失败：音频地址不可用');
+      }
     });
 }
 
@@ -702,7 +709,9 @@ function setPlaying(state) {
   btnPlay.textContent = state ? '⏸' : '▶';
   trackStatePill.textContent = state
     ? '播放中'
-    : (audio.currentTime > 0 ? '已暂停' : (current ? '待播放' : '未播放'));
+    : (loadFailed
+        ? '加载失败'
+        : (audio.currentTime > 0 ? '已暂停' : (current ? '待播放' : '未播放')));
   document.body.classList.toggle('is-playing', state);
   document.body.classList.toggle('is-paused', !state);
 }
@@ -1102,6 +1111,7 @@ audio.addEventListener('ended', () => {
 });
 
 audio.addEventListener('error', async () => {
+  loadFailed = true;
   setPlaying(false);
 
   // 页面刚打开时 preload 预取失败（比如本地缺文件）不该弹提示，
