@@ -71,41 +71,33 @@ async function searchKuwo(q, limit) {
   });
 }
 
-/* ---------- 网易云（meting）---------- */
+/* ---------- 网易云（vkeys 聚合，只做搜索；播放走 meting 换链）---------- */
 async function searchNetease(q, limit) {
-  const url = `https://api.qijieya.cn/meting/?type=search&id=${encodeURIComponent(q)}&limit=${limit}&server=netease`;
+  const url = `https://api.vkeys.cn/v2/music/netease?word=${encodeURIComponent(q)}&num=${limit}&page=1`;
   const res = await fetch(url, { signal: timeout() });
   if (!res.ok) throw new Error('HTTP ' + res.status);
 
   const body = await res.json();
-  if (!Array.isArray(body)) throw new Error('返回结构异常');
+  const list = Array.isArray(body?.data) ? body.data : [];
+  if (!list.length) throw new Error('接口没有返回结果');
 
-  return body.slice(0, limit).map((it, i) => {
-    // meting 的 id 有时在 id 字段，有时藏在 url 的 ?id= 里
-    let id = it.id ? String(it.id) : null;
-    if (!id && typeof it.url === 'string') {
-      const m = it.url.match(/[?&]id=(\d+)/);
-      if (m) id = m[1];
-    }
-
-    return {
-      id: 'netease:' + (id || `${q}#${i + 1}`),
-      source: 'netease',
-      kw: q,
-      n: i + 1,
-      br: 1,
-      rid: id,
-      title: pick(it, ['name', 'title', 'song']) || '未知歌曲',
-      artist: pick(it, ['artist', 'singer', 'artists']) || '',
-      album: pick(it, ['album']) || '',
-      duration: null,
-      cover: pick(it, ['pic', 'cover', 'picture']),
-      quality: null
-    };
-  });
+  return list.slice(0, limit).map((it, i) => ({
+    id: 'netease:' + (it.id || `${q}#${i + 1}`),
+    source: 'netease',
+    kw: q,
+    n: i + 1,
+    br: 1,
+    rid: it.id ? String(it.id) : null,
+    title: pick(it, ['song', 'name', 'title']) || '未知歌曲',
+    artist: pick(it, ['singer', 'artist']) || '',
+    album: pick(it, ['album']) || '',
+    duration: null,          // 这个接口的 time 是发行日期，不是时长
+    cover: pick(it, ['cover', 'pic']) || null,
+    quality: pick(it, ['quality']) || null
+  }));
 }
 
-/* ---------- QQ 音乐（tang）---------- */
+/* ---------- QQ 音乐 ---------- */
 async function searchQQ(q, limit) {
   const url = `https://tang.api.s01s.cn/music_open_api.php?msg=${encodeURIComponent(q)}&type=json`;
   const res = await fetch(url, { signal: timeout() });
@@ -160,6 +152,8 @@ export async function onRequestGet({ request }) {
       const started = Date.now();
       try {
         const items = await def.run(q, limit);
+        // 接口通了但一条没搜到，多半是源侧限制了，按失败处理（前端会标灰并给原因）
+        if (!items.length) throw new Error('接口没有返回结果');
         return { source, name: def.name, ok: true, items, ms: Date.now() - started };
       } catch (err) {
         return {

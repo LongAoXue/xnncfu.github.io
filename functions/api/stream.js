@@ -177,7 +177,24 @@ export async function onRequestGet({ request }) {
     }
 
     const headers = new Headers();
-    headers.set('Content-Type', upstream.headers.get('Content-Type') || guessType(resolved.url));
+    const upstreamType = (upstream.headers.get('Content-Type') || '').toLowerCase();
+
+    // 有些源对会员曲/无效曲会返回一张 HTML 页面（状态还是 200），
+    // 直接丢给 <audio> 只会得到“加载失败”，这里换成能看懂的提示
+    if (upstreamType.includes('text/html')) {
+      try { upstream.body?.cancel(); } catch (e) {}
+      return json(
+        {
+          ok: false,
+          upstreamStatus: upstream.status,
+          error:
+            '这首歌在' + (SOURCE_LABEL[source] || source) + '这边需要会员或已下架，换一首试试'
+        },
+        200
+      );
+    }
+
+    headers.set('Content-Type', upstreamType || guessType(resolved.url));
     headers.set('Accept-Ranges', 'bytes');
     headers.set('Cache-Control', 'no-store');
 
