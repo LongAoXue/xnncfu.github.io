@@ -260,28 +260,36 @@ export async function onRequest(context) {
     if (tooMany(ip)) {
       return loginPage('试错次数太多，请 10 分钟后再来。');
     }
-    let pwd = '';
     try {
-      const form = await request.formData();
-      pwd = String(form.get('pwd') || '');
-    } catch (e) {
-      pwd = '';
-    }
-    const ok = pwd && (await gate.verify(pwd));
-    if (!ok) {
-      markFail(ip);
-      return loginPage('口令不对，再试一次。');
-    }
-    const exp = String(Date.now() + MAX_AGE * 1000);
-    const sig = await hmacHex(gate.secret, exp);
-    return new Response(null, {
-      status: 303,
-      headers: {
-        Location: norm(url.pathname),
-        'Set-Cookie':
-          COOKIE + '=' + exp + '.' + sig + '; Path=/; Max-Age=' + MAX_AGE + '; HttpOnly; Secure; SameSite=Lax'
+      let pwd = '';
+      try {
+        const form = await request.formData();
+        pwd = String(form.get('pwd') || '');
+      } catch (e) {
+        pwd = '';
       }
-    });
+      const ok = pwd && (await gate.verify(pwd));
+      if (!ok) {
+        markFail(ip);
+        return loginPage('口令不对，再试一次。');
+      }
+      const exp = String(Date.now() + MAX_AGE * 1000);
+      const sig = await hmacHex(gate.secret, exp);
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: norm(url.pathname),
+          'Set-Cookie':
+            COOKIE + '=' + exp + '.' + sig + '; Path=/; Max-Age=' + MAX_AGE + '; HttpOnly; Secure; SameSite=Lax'
+        }
+      });
+    } catch (err) {
+      // 校验环节出异常时别抛 1101 白屏，给出可读信息（不含敏感数据）
+      return new Response('DOOR_DEBUG ' + String((err && err.message) || err), {
+        status: 500,
+        headers: { 'Content-Type': 'text/plain; charset=UTF-8', 'Cache-Control': 'no-store' }
+      });
+    }
   }
 
   if (await isAuthed(request, gate)) return next();
