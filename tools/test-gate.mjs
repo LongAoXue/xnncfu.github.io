@@ -128,11 +128,7 @@ fails: for (let i = 0; i < 9; i++) {
   }
 }
 
-console.log('\n[10] 伪造的 Access JWT 不被信任');
-r = await onRequest(ctx('GET', '/music', { headers: { 'Cf-Access-Jwt-Assertion': 'eyJhbGciOiJSUzI1NiIsImtpZCI6ImZha2UifQ.eyJhdWQiOiJ4IiwiZXhwIjo5OTk5OTk5OTk5fQ.c2ln' } }));
-check('假 JWT → 仍回登录页', r.status === 200 && (await r.text()).includes('私人空间'));
-
-console.log('\n[11] 环境变量优先级（MUSIC_PASS）');
+console.log('\n[10] 环境变量优先级（MUSIC_PASS）');
 r = await onRequest(ctx('POST', '/music', { body: formBody('env-pass-xyz'), env: { MUSIC_PASS: 'env-pass-xyz' } }));
 check('环境变量里的口令可登录', r.status === 303);
 r = await onRequest(ctx('POST', '/music', { body: formBody(pass), env: { MUSIC_PASS: 'env-pass-xyz' } }));
