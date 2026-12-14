@@ -1,0 +1,7 @@
+{
+  "algo": "PBKDF2-SHA256",
+  "iterations": 150000,
+  "salt": "QEgHKRF+LbiTagOgbcElWQ==",
+  "hash": "74ac6cbb08d34c444e16032b8b86bb33c6e52e0c786036040bac81203223c884",
+  "note": "口令只在你手里，本文件只有加盐哈希。换口令：node tools/make-gate.mjs \"新口令\""
+}
