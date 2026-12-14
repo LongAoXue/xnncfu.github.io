@@ -71,29 +71,61 @@ async function searchKuwo(q, limit) {
   });
 }
 
+// 音质字段五花八门（"HQ极高（320k）"、"高清臻音（Spatial Autio）"…），收敛成短标签
+function shortQuality(v) {
+  const s = String(v || '');
+  if (!s) return null;
+  if (/臻音|spatial/i.test(s)) return 'SQ';
+  const m = s.match(/(\d{3})\s*k/i);
+  if (m) return m[1] + 'K';
+  if (/无损|lossless|flac/i.test(s)) return 'FLAC';
+  if (/hq|极高|较高/i.test(s)) return 'HQ';
+  return null;
+}
+
+// 搜索接口会掺一些同歌手/同风格的推荐曲，标题和歌手都不沾关键词的直接丢掉
+function matchesQuery(item, q) {
+  const tokens = String(q).toLowerCase().split(/[\s,，·/]+/).filter((t) => t.length > 0);
+  if (!tokens.length) return true;
+  const hay = (String(item.title || '') + ' ' + String(item.artist || '')).toLowerCase();
+  return tokens.some((t) => hay.includes(t));
+}
+
 /* ---------- 网易云（vkeys 聚合，只做搜索；播放走 meting 换链）---------- */
 async function searchNetease(q, limit) {
-  const url = `https://api.vkeys.cn/v2/music/netease?word=${encodeURIComponent(q)}&num=${limit}&page=1`;
+  const url = `https://api.vkeys.cn/v2/music/netease?word=${encodeURIComponent(q)}&num=${limit * 2}&page=1`;
   const res = await fetch(url, { signal: timeout() });
   if (!res.ok) throw new Error('HTTP ' + res.status);
 
   const body = await res.json();
-  const list = Array.isArray(body?.data) ? body.data : [];
+  const raw = Array.isArray(body?.data) ? body.data : [];
+  const list = raw
+    .map((it) => ({
+      id: it.id,
+      title: pick(it, ['song', 'name', 'title']) || '未知歌曲',
+      artist: pick(it, ['singer', 'artist']) || '',
+      album: pick(it, ['album']) || '',
+      cover: pick(it, ['cover', 'pic']) || null,
+      quality: shortQuality(pick(it, ['quality']))
+    }))
+    .filter((it) => matchesQuery(it, q))
+    .slice(0, limit);
+
   if (!list.length) throw new Error('接口没有返回结果');
 
-  return list.slice(0, limit).map((it, i) => ({
+  return list.map((it, i) => ({
     id: 'netease:' + (it.id || `${q}#${i + 1}`),
     source: 'netease',
     kw: q,
     n: i + 1,
     br: 1,
     rid: it.id ? String(it.id) : null,
-    title: pick(it, ['song', 'name', 'title']) || '未知歌曲',
-    artist: pick(it, ['singer', 'artist']) || '',
-    album: pick(it, ['album']) || '',
+    title: it.title,
+    artist: it.artist,
+    album: it.album,
     duration: null,          // 这个接口的 time 是发行日期，不是时长
-    cover: pick(it, ['cover', 'pic']) || null,
-    quality: pick(it, ['quality']) || null
+    cover: it.cover,
+    quality: it.quality
   }));
 }
 
