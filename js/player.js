@@ -682,17 +682,16 @@ function play() {
   ensureAudioGraph();
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 
-  audio.play()
-    .then(() => setPlaying(true))
-    .catch((err) => {
-      setPlaying(false);
-      // 在线歌的具体原因由 audio 的 error 处理器读取函数层提示后统一弹出，这里不重复弹
-      if (err && err.name === 'NotAllowedError') {
-        toast('播放失败：需要先点一下页面');
-      } else if (!(current && current.kind === 'online')) {
-        toast('播放失败：音频地址不可用');
-      }
-    });
+  // 真正的"播放中"由 audio 的 playing 事件驱动，这里只处理被浏览器拦下的情况
+  audio.play().catch((err) => {
+    setPlaying(false);
+    // 在线歌的具体原因由 audio 的 error 处理器读取函数层提示后统一弹出，这里不重复弹
+    if (err && err.name === 'NotAllowedError') {
+      toast('播放失败：需要先点一下页面');
+    } else if (!(current && current.kind === 'online')) {
+      toast('播放失败：音频地址不可用');
+    }
+  });
 }
 
 function pause() {
@@ -1098,7 +1097,9 @@ audio.addEventListener('loadedmetadata', () => {
 
 audio.addEventListener('timeupdate', paintProgress);
 
-audio.addEventListener('play', () => setPlaying(true));
+// 用 playing 而不是 play：play 只是“开始请求播放”，加载失败时也会触发，
+// 会让放不出来的歌显示成“播放中”。playing 表示真的出声了。
+audio.addEventListener('playing', () => setPlaying(true));
 audio.addEventListener('pause', () => setPlaying(false));
 
 audio.addEventListener('ended', () => {
