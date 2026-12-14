@@ -10,6 +10,8 @@
 const COOKIE = 'music_gate';
 const MAX_AGE = 7 * 24 * 60 * 60;      // 7 天
 const PROTECT = ['/music', '/music.html', '/api/search', '/api/stream'];
+// 前缀保护：本地歌的音频也走自己的域名，别让人拿去当免费 CDN
+const PROTECT_PREFIX = ['/api/audio'];
 
 // 简单的失败限流：同一 IP 10 分钟内最多错 8 次（每个实例一份，够挡脚本小子）
 const FAIL_LIMIT = 8;
@@ -21,7 +23,9 @@ function norm(path) {
 }
 
 function isProtected(pathname) {
-  return PROTECT.includes(norm(pathname));
+  const p = norm(pathname);
+  if (PROTECT.includes(p)) return true;
+  return PROTECT_PREFIX.some((prefix) => p === prefix || p.startsWith(prefix + '/'));
 }
 
 function b64ToBytes(b64) {
@@ -285,7 +289,7 @@ export async function onRequest(context) {
       });
     } catch (err) {
       // 校验环节出异常时别抛 1101 白屏，给出可读信息（不含敏感数据）
-      return new Response('DOOR_DEBUG ' + String((err && err.message) || err), {
+      return new Response('口令校验出错：' + String((err && err.message) || err), {
         status: 500,
         headers: { 'Content-Type': 'text/plain; charset=UTF-8', 'Cache-Control': 'no-store' }
       });
