@@ -11,7 +11,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ITER = 150000;
+// Cloudflare Workers 的 PBKDF2 上限是 10 万次，超过会直接抛错（实测 502/1101）
+const ITER = 100000;
 const ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789';
 const WORDS = ['listen', 'music', 'vinyl', 'echo', 'pulse', 'amber', 'lunar', 'cobalt'];
 
