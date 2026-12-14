@@ -1,5 +1,6 @@
 // functions/_middleware.js
-// 音乐站的私有门禁：只保护 /music 与它用到的两个接口，其他页面照旧公开
+// 整站私有门禁：除了门禁自己要用的 /gate.json，其他请求一律先验证口令
+// 想只锁音乐站，把 PROTECT_ALL 改成 false，就退回“只保护 PROTECT/PROTECT_PREFIX”的模式
 //
 // 口令校验两种来源，优先级从高到低：
 //   1. 环境变量 MUSIC_PASS（在 Cloudflare 面板设置，口令不出现在仓库里，最稳）
@@ -9,9 +10,17 @@
 
 const COOKIE = 'music_gate';
 const MAX_AGE = 7 * 24 * 60 * 60;      // 7 天
+
+// 整站锁：true 时全站都要口令；false 时只锁下面的清单
+const PROTECT_ALL = true;
 const PROTECT = ['/music', '/music.html', '/api/search', '/api/stream'];
 // 前缀保护：本地歌的音频也走自己的域名，别让人拿去当免费 CDN
 const PROTECT_PREFIX = ['/api/audio'];
+// 永远放行：门禁自己读配置用的哈希文件（里面只有盐和哈希，没有口令）
+const ALWAYS_OPEN = ['/gate.json'];
+
+// 静态资源的后缀，未登录时给一段 401 文本而不是整页 HTML
+const ASSET_RE = /\.(css|js|mjs|json|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp3|m4a|mp4|webm|txt|xml|webmanifest|map)$/i;
 
 // 简单的失败限流：同一 IP 10 分钟内最多错 8 次（每个实例一份，够挡脚本小子）
 const FAIL_LIMIT = 8;
@@ -24,6 +33,8 @@ function norm(path) {
 
 function isProtected(pathname) {
   const p = norm(pathname);
+  if (ALWAYS_OPEN.includes(p)) return false;
+  if (PROTECT_ALL) return true;
   if (PROTECT.includes(p)) return true;
   return PROTECT_PREFIX.some((prefix) => p === prefix || p.startsWith(prefix + '/'));
 }
@@ -150,7 +161,7 @@ function loginPage(message) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>私人音乐站 · 验证</title>
+<title>私人空间 · 验证</title>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -209,8 +220,8 @@ function loginPage(message) {
 <body>
   <form class="card" method="POST">
     <div class="disc">♪</div>
-    <h1>私人音乐站</h1>
-    <p class="sub">这里只对自己开放，请输入通行口令。</p>
+    <h1>私人空间</h1>
+    <p class="sub">这个站点只对自己开放，请输入通行口令。</p>
     ${message ? `<div class="err">${message}</div>` : ''}
     <input type="password" name="pwd" placeholder="通行口令" autocomplete="current-password" autofocus>
     <button type="submit">进入</button>
@@ -225,9 +236,17 @@ function loginPage(message) {
 }
 
 function unauthApi() {
-  return new Response(JSON.stringify({ ok: false, error: '未通过验证：这台设备还没解锁音乐站' }), {
+  return new Response(JSON.stringify({ ok: false, error: '未通过验证：这台设备还没解锁这个站点' }), {
     status: 401,
     headers: { 'Content-Type': 'application/json; charset=UTF-8', 'Cache-Control': 'no-store' }
+  });
+}
+
+// 图片/样式/脚本这类请求别回整页 HTML，否则控制台和播放器都看不懂
+function unauthAsset() {
+  return new Response('401 未通过验证', {
+    status: 401,
+    headers: { 'Content-Type': 'text/plain; charset=UTF-8', 'Cache-Control': 'no-store' }
   });
 }
 
@@ -250,10 +269,11 @@ export async function onRequest(context) {
 
   // 退出
   if (url.searchParams.get('logout') === '1') {
+    const back = url.pathname === '/' ? '/music' : norm(url.pathname);
     return new Response(null, {
       status: 303,
       headers: {
-        Location: norm(url.pathname),
+        Location: back,
         'Set-Cookie': COOKIE + '=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax'
       }
     });
@@ -279,10 +299,12 @@ export async function onRequest(context) {
       }
       const exp = String(Date.now() + MAX_AGE * 1000);
       const sig = await hmacHex(gate.secret, exp);
+      // 登录后去哪：原来是站内其他页面就回原页，否则回首页
+      const to = url.pathname === '/' ? '/' : norm(url.pathname);
       return new Response(null, {
         status: 303,
         headers: {
-          Location: norm(url.pathname),
+          Location: to,
           'Set-Cookie':
             COOKIE + '=' + exp + '.' + sig + '; Path=/; Max-Age=' + MAX_AGE + '; HttpOnly; Secure; SameSite=Lax'
         }
@@ -298,5 +320,7 @@ export async function onRequest(context) {
 
   if (await isAuthed(request, gate)) return next();
 
-  return isApi ? unauthApi() : loginPage('');
+  if (isApi) return unauthApi();
+  if (ASSET_RE.test(url.pathname)) return unauthAsset();
+  return loginPage('');
 }

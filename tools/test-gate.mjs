@@ -60,7 +60,7 @@ function formBody(pwd) {
 console.log('\n[1] 未登录访问 /music');
 let r = await onRequest(ctx('GET', '/music'));
 let html = await r.text();
-check('返回 200 登录页', r.status === 200 && html.includes('私人音乐站'));
+check('返回 200 登录页', r.status === 200 && html.includes('私人空间'));
 check('页面不泄露口令', !html.includes(pass));
 check('带 noindex', html.includes('noindex'));
 
@@ -94,15 +94,22 @@ check('/api/search 也拦', r.status === 401);
 console.log('\n[6] Cookie 被篡改 / 过期');
 const [exp, sig] = cookie.split('music_gate=')[1].split('.');
 r = await onRequest(ctx('GET', '/music', { headers: { Cookie: 'music_gate=' + exp + '.' + sig.slice(0, -2) + 'fa' } }));
-check('签名不对 → 回到登录页', r.status === 200 && (await r.text()).includes('私人音乐站'));
+check('签名不对 → 回到登录页', r.status === 200 && (await r.text()).includes('私人空间'));
 r = await onRequest(ctx('GET', '/music', { headers: { Cookie: 'music_gate=' + (Number(exp) - 8 * 86400000) + '.' + sig } }));
-check('过期 → 回到登录页', r.status === 200 && (await r.text()).includes('私人音乐站'));
+check('过期 → 回到登录页', r.status === 200 && (await r.text()).includes('私人空间'));
 
-console.log('\n[7] 其他路径不受影响');
+console.log('\n[7] 整站都要口令');
 for (const p of ['/', '/index.html', '/posts', '/api/reco/list']) {
   r = await onRequest(ctx('GET', p));
-  check(p + ' 直接放行', r.headers.get('x-next') === '1');
+  const isApi = p.startsWith('/api/');
+  check(p + (isApi ? ' 返回 401' : ' 返回登录页'), isApi ? r.status === 401 : (await r.text()).includes('私人空间'));
 }
+r = await onRequest(ctx('GET', '/css/player.css'));
+check('静态资源未登录给 401 文本', r.status === 401 && (await r.text()).includes('401'));
+r = await onRequest(ctx('GET', '/gate.json'));
+check('gate.json 始终放行（门禁自己要读）', r.headers.get('x-next') === '1');
+r = await onRequest(ctx('GET', '/css/player.css', { headers: { Cookie: cookie } }));
+check('登录后静态资源放行', r.headers.get('x-next') === '1');
 
 console.log('\n[8] 退出登录');
 r = await onRequest(ctx('GET', '/music?logout=1', { headers: { Cookie: cookie } }));
