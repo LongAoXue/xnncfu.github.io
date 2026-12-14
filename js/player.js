@@ -1116,13 +1116,13 @@ audio.addEventListener('error', async () => {
   let msg = '这首歌暂时放不出来，换下一首试试';
 
   // 在线歌失败时，回读函数层给的真实原因（换链失败 / 源不可用）
+  // 注意：函数层用 200 + {ok:false} 表达业务失败（5xx 会被 Cloudflare 换成自己的错误页），
+  // 所以这里不判 r.ok，直接尝试解析 JSON，解析不出说明是音频字节，忽略即可。
   if (current && current.kind === 'online') {
     try {
       const r = await fetch(streamUrl(current), { headers: { Range: 'bytes=0-1' } });
-      if (!r.ok) {
-        const j = await r.json().catch(() => null);
-        if (j && j.error) msg = current.sourceName + '：' + j.error;
-      }
+      const j = await r.json().catch(() => null);
+      if (j && j.error) msg = current.sourceName + '：' + j.error;
     } catch (e) {}
   }
 

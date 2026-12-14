@@ -162,14 +162,17 @@ export async function onRequestGet({ request }) {
     }
 
     if (!upstream.ok && upstream.status !== 206) {
+      // 注意：Pages Functions 返回 5xx 会被 Cloudflare 换成自己的错误页（body 变成 "error code: 502"），
+      // 前端拿不到我们的提示语。所以这里统一用 200 + ok:false 表达业务失败。
       return json(
         {
           ok: false,
+          upstreamStatus: upstream.status,
           error:
             '这首歌在' + (SOURCE_LABEL[source] || source) + '这边没有可用音源（' +
             upstream.status + '），换一首试试'
         },
-        502
+        200
       );
     }
 
@@ -186,7 +189,8 @@ export async function onRequestGet({ request }) {
     // 故意不设 Content-Disposition：让浏览器当媒体流处理，而不是当附件下载
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch (err) {
-    return json({ ok: false, error: String(err && err.message || err) }, 502);
+    // 同上：不用 5xx，避免被边缘换成 Cloudflare 的错误页
+    return json({ ok: false, error: String((err && err.message) || err) }, 200);
   }
 }
 
