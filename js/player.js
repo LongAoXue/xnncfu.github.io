@@ -1137,6 +1137,9 @@ audio.addEventListener('error', async () => {
   }
 
   toast(msg);
+
+  // 上面等接口回读要几百毫秒，期间别处可能又把标签刷回“待播放”，这里最后再定一次
+  trackStatePill.textContent = '加载失败';
 });
 
 // 快捷键弹窗
