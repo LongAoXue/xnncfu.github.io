@@ -12,6 +12,7 @@
 
 const TIMEOUT_MS = 8000;
 const RESOLVE_TTL = 5 * 60 * 1000; // 换到的直链在 5 分钟内可复用
+const SOURCE_LABEL = { kuwo: '酷我', netease: '网易', qq: 'QQ' };
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
@@ -107,15 +108,16 @@ export async function onRequestGet({ request }) {
 
   if (!source) return json({ ok: false, error: '缺少 source' }, 400);
 
-  const cacheKey = [source, kw, n, br, id].join('|');
   const range = request.headers.get('Range');
 
-  // 取一次「换链 → 拉流」，返回 { upstream } 或抛错
-  async function open(brTry) {
+  // 取一次「换链 → 拉流」。force = 跳过缓存，强制重新换一个地址
+  async function open(brTry, force) {
     const key = [source, kw, n, brTry, id].join('|');
-    let resolved = cacheGet(key);
+    let resolved = force ? null : cacheGet(key);
     if (!resolved) {
       resolved = await resolveUrl({ source, kw, n, br: brTry, id });
+      // 外部平台给的是 http，Worker 只认 https（同一个 CDN 域名两种都通）
+      resolved.url = String(resolved.url).replace(/^http:\/\//i, 'https://');
       cacheSet(key, resolved);
     }
     const upstream = await fetch(resolved.url, {
@@ -127,17 +129,29 @@ export async function onRequestGet({ request }) {
   }
 
   try {
-    let { upstream, resolved, key } = await open(br);
+    let { upstream, resolved, key } = await open(br, false);
 
-    // 酷我的无损直链实测会 410，降级到普通音质再来一次
-    if ((upstream.status === 410 || upstream.status === 403) && source === 'kuwo' && br === 1) {
+    // 链接过期 / 该曲没有可用音源：换一个新地址再试一次，失败时无损先降普通音质
+    let retryable = [403, 404, 410].includes(upstream.status);
+    if (retryable) {
       resolveCache.delete(key);
-      ({ upstream, resolved } = await open(0));
+      try {
+        ({ upstream, resolved } = await open(br === 1 ? 0 : br, true));
+      } catch (e) {
+        upstream = new Response('', { status: 502 });
+      }
     }
 
     if (!upstream.ok && upstream.status !== 206) {
-      resolveCache.delete(cacheKey);
-      return json({ ok: false, error: '上游返回 ' + upstream.status + '，可能是链接已过期，重试即可' }, 502);
+      return json(
+        {
+          ok: false,
+          error:
+            '这首歌在' + (SOURCE_LABEL[source] || source) + '这边没有可用音源（' +
+            upstream.status + '），换一首试试'
+        },
+        502
+      );
     }
 
     const headers = new Headers();
