@@ -1770,6 +1770,84 @@ footer {
   text-overflow: ellipsis;
 }
 
+/* 导出 / 提交两个小按钮 */
+.tools-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.tools-actions .btn {
+  padding: 3px 8px;
+  font-size: 10px;
+}
+
+.btn-primary {
+  color: #221a05;
+  background: linear-gradient(140deg, #ffe08a, var(--accent) 55%, #c99a2e);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.25),
+    0 6px 16px rgba(0, 0, 0, 0.55);
+  font-weight: 600;
+}
+
+/* GitHub token 弹窗 */
+.token-input {
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 9px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgba(6, 9, 22, 0.75);
+  color: var(--text-main);
+  font-size: 12px;
+  font-family: ui-monospace, Consolas, monospace;
+  letter-spacing: 0.3px;
+}
+
+.token-input:focus {
+  outline: none;
+  border-color: rgba(245, 200, 76, 0.55);
+  box-shadow: 0 0 0 3px rgba(245, 200, 76, 0.12);
+}
+
+.token-rows {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.token-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.token-remember input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.token-submit {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+
+.modal-desc.token-note {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  line-height: 1.6;
+  color: var(--text-sub);
+  opacity: 0.85;
+}
+
 /* 「仅存本机」的小黄点 */
 .pending-dot {
   width: 6px;

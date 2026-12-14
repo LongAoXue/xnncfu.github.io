@@ -626,6 +626,159 @@ function exportOnlinePlaylist() {
   toast('已导出 ' + data.length + ' 条，替换仓库里的同名文件即可');
 }
 
+/* ---------- 8.5 直接提交到 GitHub ---------- */
+
+const GH = {
+  owner: 'LongAoXue',
+  repo: 'xnncfu.github.io',
+  path: 'online-playlist.json',
+  branch: 'main'
+};
+const TOKEN_KEY = 'music-gh-token';   // 记住在本机
+const TOKEN_MEM = 'music-gh-token-mem'; // 只在本标签页会话
+
+function readToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_MEM) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function saveToken(token, remember) {
+  try {
+    if (remember) {
+      localStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.removeItem(TOKEN_MEM);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.setItem(TOKEN_MEM, token);
+    }
+  } catch (e) {}
+}
+
+// 字符串 → base64（必须按 UTF-8 字节走，否则中文歌名会变成乱码提交上去）
+function b64EncodeUtf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+
+function b64DecodeUtf8(b64) {
+  const bin = atob(String(b64).replace(/\s/g, ''));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+// GitHub API 统一入口：把 HTTP 状态码翻译成能看懂的提示
+async function ghFetch(path, opts, token) {
+  const res = await fetch('https://api.github.com' + path, {
+    ...opts,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(opts && opts.headers ? opts.headers : {})
+    }
+  });
+
+  if (res.ok) return res.status === 204 ? null : res.json();
+
+  const map = {
+    401: 'token 无效或已过期，去 GitHub 重新生成一个',
+    403: 'token 权限不够（需要 Contents: Read and write）',
+    404: 'token 看不到这个仓库，确认勾选了 xnncfu.github.io',
+    409: '仓库刚被别处改过，再点一次提交即可',
+    422: '提交内容被 GitHub 拒绝，打开控制台看详情'
+  };
+  let detail = '';
+  try {
+    const j = await res.json();
+    detail = j && j.message ? j.message : '';
+  } catch (e) {}
+
+  throw new Error(map[res.status] || ('GitHub 返回 ' + res.status + (detail ? '：' + detail : '')));
+}
+
+// 和仓库里的最新版合并（按 id 去重），避免多设备同时加歌时互相覆盖
+function mergeWithRemote(remoteList) {
+  const seen = new Set();
+  const merged = [];
+  remoteList.concat(MINE_ONLINE.filter((t) => t.localOnly)).forEach((t) => {
+    const id = t.id || t.key;
+    if (seen.has(id)) return;
+    seen.add(id);
+    merged.push(t);
+  });
+  return merged;
+}
+
+async function commitOnlinePlaylist() {
+  const token = readToken();
+  if (!token) {
+    openTokenModal();
+    return;
+  }
+
+  const btn = $('commit-btn');
+  btn.disabled = true;
+  const label0 = btn.textContent;
+  btn.textContent = '提交中…';
+
+  try {
+    const api = '/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.path;
+
+    // 1) 先拿最新版本（同时拿到 sha，GitHub 更新文件必须带它）
+    let remote = [];
+    let sha = null;
+    try {
+      const info = await ghFetch(api + '?ref=' + GH.branch, {}, token);
+      sha = info.sha;
+      remote = JSON.parse(b64DecodeUtf8(info.content) || '[]');
+      if (!Array.isArray(remote)) remote = [];
+    } catch (e) {
+      // 文件还不存在就是第一次提交，从这里继续
+      if (!/看不到这个仓库|404/.test(String(e && e.message))) throw e;
+    }
+
+    const merged = mergeWithRemote(remote);
+    const data = merged.map(toExportItem);
+    const body = {
+      message: '在线歌单：提交 ' + data.length + ' 首（网页端一键提交）',
+      content: b64EncodeUtf8(JSON.stringify(data, null, 2) + '\n'),
+      branch: GH.branch
+    };
+    if (sha) body.sha = sha;
+
+    // 2) 写回仓库
+    await ghFetch(api, { method: 'PUT', body: JSON.stringify(body) }, token);
+
+    // 3) 本地立即对齐新状态：都算"仓库里的歌"，草稿清空
+    REPO_ONLINE = data.map((it) => toOnlineTrack({ ...it, localOnly: false }));
+    MINE_ONLINE = [];
+    saveMineOnline();
+    ONLINE = REPO_ONLINE.slice();
+
+    renderPlaylist();
+    $('total-count').textContent = LOCAL.length + ONLINE.length;
+    toast('已提交 ' + data.length + ' 首到仓库，约 1 分钟后全设备生效');
+  } catch (err) {
+    toast('提交失败：' + String((err && err.message) || err));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label0;
+  }
+}
+
+function openTokenModal() {
+  const modal = $('token-modal');
+  modal.classList.add('show');
+  const input = $('token-input');
+  input.value = '';
+  setTimeout(() => input.focus(), 60);
+}
+
 /* ---------- 9. 播放控制 ---------- */
 
 // 点某首歌：把"它所在的那个列表"作为播放上下文
@@ -1163,11 +1316,52 @@ shortcutModal.addEventListener('click', (e) => {
   if (e.target === shortcutModal) shortcutModal.classList.remove('show');
 });
 
+// 在线歌单：导出 / 一键提交到仓库
+$('export-btn').addEventListener('click', exportOnlinePlaylist);
+$('commit-btn').addEventListener('click', commitOnlinePlaylist);
+
+// GitHub token 弹窗
+const tokenModal = $('token-modal');
+$('token-close').addEventListener('click', () => tokenModal.classList.remove('show'));
+tokenModal.addEventListener('click', (e) => {
+  if (e.target === tokenModal) tokenModal.classList.remove('show');
+});
+$('token-clear').addEventListener('click', () => {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_MEM);
+  } catch (e) {}
+  $('token-input').value = '';
+  toast('已清除本机保存的 token');
+});
+$('token-submit').addEventListener('click', () => {
+  const token = $('token-input').value.trim();
+  if (!token) {
+    toast('先粘贴 token');
+    return;
+  }
+  saveToken(token, $('token-remember').checked);
+  $('token-input').value = '';
+  tokenModal.classList.remove('show');
+  commitOnlinePlaylist();
+});
+$('token-input').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') $('token-submit').click();
+});
+
 // 键盘
 document.addEventListener('keydown', (e) => {
   const tag = (e.target.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-    if (e.key === 'Escape') e.target.blur();
+    if (e.key === 'Escape') {
+      if (tokenModal.classList.contains('show')) tokenModal.classList.remove('show');
+      e.target.blur();
+    }
+    return;
+  }
+
+  if (e.key === 'Escape' && tokenModal.classList.contains('show')) {
+    tokenModal.classList.remove('show');
     return;
   }
 

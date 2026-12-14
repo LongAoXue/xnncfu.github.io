@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>音乐站 · 我的音乐角落</title>
-<link rel="stylesheet" href="/css/player.css?v=20261214c">
+<link rel="stylesheet" href="/css/player.css?v=20261214d">
 </head>
 <body class="is-paused">
 
@@ -169,7 +169,10 @@
 
         <div id="playlist-tools" class="playlist-tools" hidden>
           <span id="sync-tip">0 条仅存在本机</span>
-          <button id="export-btn" class="btn btn-secondary btn-text small ripple-target" title="把在线歌单导出成 online-playlist.json">导出 JSON</button>
+          <div class="tools-actions">
+            <button id="export-btn" class="btn btn-secondary btn-text small ripple-target" title="把在线歌单导出成本地 online-playlist.json 文件">导出</button>
+            <button id="commit-btn" class="btn btn-primary btn-text small ripple-target" title="直接提交到 GitHub 仓库，全设备同步">提交</button>
+          </div>
         </div>
 
         <div id="playlist-list"></div>
@@ -230,11 +233,32 @@
   </div>
 </div>
 
+<!-- ===================== GitHub 提交弹窗 ===================== -->
+<div id="token-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title-wrap">
+        <div class="modal-title-icon">🔑</div>
+        <span>连接到 GitHub</span>
+      </div>
+      <button id="token-close" class="modal-close-btn">×</button>
+    </div>
+    <p class="modal-desc">提交需要一枚 Personal Access Token，只给本仓库的 <b>Contents: Read and write</b> 权限就够了。</p>
+    <input id="token-input" class="token-input" type="password" placeholder="github_pat_… 或 ghp_…" autocomplete="off" spellcheck="false">
+    <div class="token-rows">
+      <label class="token-remember"><input id="token-remember" type="checkbox" checked> 记住在这台电脑</label>
+      <button id="token-clear" class="btn btn-text small ripple-target">清除已存的</button>
+    </div>
+    <button id="token-submit" class="btn btn-primary token-submit ripple-target">保存并提交</button>
+    <p class="modal-desc token-note">token 只写进这台电脑浏览器的 localStorage，不会发给任何第三方；页面代码是公开的，所以别用权限过大的 token，随时可以在 GitHub 撤销。</p>
+  </div>
+</div>
+
 <div id="toast"></div>
 
 <audio id="audio" preload="metadata"></audio>
 
-<script src="/js/player.js?v=20261214c"></script>
+<script src="/js/player.js?v=20261214d"></script>
 
 </body>
 </html>
