@@ -109,6 +109,7 @@ export async function onRequestGet({ request }) {
   if (!source) return json({ ok: false, error: '缺少 source' }, 400);
 
   const range = request.headers.get('Range');
+  const debug = url.searchParams.get('debug') === '1';
 
   // 取一次「换链 → 拉流」。force = 跳过缓存，强制重新换一个地址
   async function open(brTry, force) {
@@ -126,6 +127,24 @@ export async function onRequestGet({ request }) {
       signal: timeout(10000)
     });
     return { upstream, resolved, key };
+  }
+
+  // 诊断模式：把每一步的状态回显出来，方便在线上定位问题
+  if (debug) {
+    const steps = [];
+    try {
+      const first = await open(br, true);
+      steps.push({ step: 'try1', url: first.resolved.url, status: first.upstream.status });
+      try { first.upstream.body?.cancel(); } catch (e) {}
+      if ([403, 404, 410].includes(first.upstream.status)) {
+        const second = await open(br === 1 ? 0 : br, true);
+        steps.push({ step: 'try2', url: second.resolved.url, status: second.upstream.status });
+        try { second.upstream.body?.cancel(); } catch (e) {}
+      }
+      return json({ ok: true, source, kw, n, br, steps });
+    } catch (err) {
+      return json({ ok: false, steps, error: String((err && err.message) || err) }, 200);
+    }
   }
 
   try {
@@ -162,8 +181,7 @@ export async function onRequestGet({ request }) {
     const contentRange = upstream.headers.get('Content-Range');
     if (contentRange) headers.set('Content-Range', contentRange);
 
-    const contentLength = upstream.headers.get('Content-Length');
-    if (contentLength) headers.set('Content-Length', contentLength);
+    // 不转发上游的 Content-Length：上游常带压缩/断流，长度对不上会被边缘判定为损坏而抛 502
 
     // 故意不设 Content-Disposition：让浏览器当媒体流处理，而不是当附件下载
     return new Response(upstream.body, { status: upstream.status, headers });
