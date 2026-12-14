@@ -645,6 +645,9 @@ function loadTrack(track, autoplay) {
 
   trackPosPill.textContent = '第 ' + (qIndex + 1) + ' / ' + queue.length + ' 首';
 
+  // 换歌瞬间先把状态写成"加载中"，别让上一首的“加载失败/播放中”留在那儿误导人
+  trackStatePill.textContent = autoplay ? '加载中' : '待播放';
+
   if (track.kind === 'online') {
     trackFormatPill.textContent = track.sourceName + (track.quality ? ' · ' + track.quality : '');
     trackFormatPill.classList.toggle('hi', track.quality === 'FLAC');
