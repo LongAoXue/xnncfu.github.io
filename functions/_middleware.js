@@ -1,5 +1,8 @@
 // functions/_middleware.js
-// 整站私有门禁：除了门禁自己要用的 /gate.json，其他请求一律先验证口令
+// 两层门禁：
+//   第一层 Cloudflare Access（在面板里配，www 域名先要邮箱验证码）
+//   第二层就是本文件的口令门：整站除 /gate.json 外全部要口令
+// Access 验过的请求带了合法 JWT，这里验签通过就跳过口令；直连 *.pages.dev 的请求没有 JWT，仍要口令。
 // 想只锁音乐站，把 PROTECT_ALL 改成 false，就退回“只保护 PROTECT/PROTECT_PREFIX”的模式
 //
 // 口令校验两种来源，优先级从高到低：
@@ -27,6 +30,16 @@ const FAIL_LIMIT = 8;
 const FAIL_WINDOW = 10 * 60 * 1000;
 const fails = new Map();
 
+// Cloudflare Access（邮箱验证码那一层）
+// 通过 Access 后边缘会在请求头里带一个 RS256 签名的 JWT，这里拿 Cloudflare 的公钥验签：
+// 验过了就直接放行，不再要求输口令；没验过（比如绕过 www 直连 *.pages.dev）就回到口令门。
+// team / aud 都不是秘密，写在这里省一次配置文件读取
+const ACCESS = {
+  team: 'huoliuxing.cloudflareaccess.com',
+  aud: 'ae9affcb29dd3a91822a10c6fdf5601e11d36dfd00e6b1a59c7220168930d395'
+};
+let jwksCache = { at: 0, keys: [] };
+
 function norm(path) {
   return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
 }
@@ -42,6 +55,56 @@ function isProtected(pathname) {
 function b64ToBytes(b64) {
   const bin = atob(b64);
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+// JWT 用的是 base64url（没有 padding，+ / 换成 - _）
+function b64urlToBytes(s) {
+  const b64 = s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (s.length % 4)) % 4);
+  return b64ToBytes(b64);
+}
+
+// Cloudflare Access 的公钥集合，10 分钟缓存一次
+async function loadJwks() {
+  if (jwksCache.keys.length && Date.now() - jwksCache.at < 10 * 60 * 1000) return jwksCache.keys;
+  const res = await fetch(`https://${ACCESS.team}/cdn-cgi/access/certs`);
+  if (!res.ok) return jwksCache.keys;
+  const body = await res.json();
+  const keys = Array.isArray(body.keys) ? body.keys : [];
+  jwksCache = { at: Date.now(), keys };
+  return keys;
+}
+
+// 验 Access 下发的 JWT：签名、aud、iss、exp 全过才算数
+async function accessEmail(request) {
+  const jwt = request.headers.get('Cf-Access-Jwt-Assertion') || '';
+  if (!jwt) return '';
+  const parts = jwt.split('.');
+  if (parts.length !== 3) return '';
+  try {
+    const header = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
+    if (header.alg !== 'RS256') return '';
+    const keys = await loadJwks();
+    const jwk = keys.find((k) => k.kid === header.kid);
+    if (!jwk) return '';
+    const key = await crypto.subtle.importKey(
+      'jwk',
+      { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const signed = new TextEncoder().encode(parts[0] + '.' + parts[1]);
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, b64urlToBytes(parts[2]), signed);
+    if (!ok) return '';
+    const payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+    const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+    if (!auds.includes(ACCESS.aud)) return '';
+    if (payload.iss !== `https://${ACCESS.team}`) return '';
+    if (!payload.exp || Date.now() > payload.exp * 1000) return '';
+    return String(payload.email || 'access-user');
+  } catch (err) {
+    return '';
+  }
 }
 
 function bytesToHex(buf) {
@@ -225,8 +288,7 @@ function loginPage(message) {
     ${message ? `<div class="err">${message}</div>` : ''}
     <input type="password" name="pwd" placeholder="通行口令" autocomplete="current-password" autofocus>
     <button type="submit">进入</button>
-    <p class="foot">验证通过后这台设备 7 天内免输；换设备或清了浏览器数据要重新输入。</p>
-  </form>
+    <p class="foot">验证通过后这台设备 7 天内免输；换设备或清了浏览器数据要重新输入。</p>  </form>
 </body>
 </html>`;
   return new Response(html, {
@@ -319,6 +381,9 @@ export async function onRequest(context) {
   }
 
   if (await isAuthed(request, gate)) return next();
+
+  // 通过 Cloudflare Access 邮箱验证的请求直接放行，不再要口令（只验一次）
+  if (await accessEmail(request)) return next();
 
   if (isApi) return unauthApi();
   if (ASSET_RE.test(url.pathname)) return unauthAsset();
