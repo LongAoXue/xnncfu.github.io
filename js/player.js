@@ -228,6 +228,15 @@ function loadOnlinePlaylist() {
         ONLINE.push(t);
       });
 
+      // 本机草稿如果已经写进仓库文件了（同 id），就把它从 localStorage 里清掉，
+      // 免得右栏一直显示"仅存在本机"，也免得导出的 JSON 里出现重复条目
+      const repoIds = new Set(REPO_ONLINE.map((t) => t.id));
+      const deduped = MINE_ONLINE.filter((t) => !repoIds.has(t.id));
+      if (deduped.length !== MINE_ONLINE.length) {
+        MINE_ONLINE = deduped;
+        saveMineOnline();
+      }
+
       return ONLINE;
     });
 }
