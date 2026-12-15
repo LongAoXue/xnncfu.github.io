@@ -1265,7 +1265,7 @@ footer {
   margin: -12px 0 0 -12px;
   border-radius: 50%;
   pointer-events: none;
-  border: 1.5px solid rgba(255, 223, 140, 0.8);
+  border: 2px solid rgba(255, 226, 150, 0.85);
   background: radial-gradient(
     circle,
     rgba(255, 249, 214, 0.5),
@@ -1283,7 +1283,7 @@ footer {
     opacity: 0.95;
   }
   60% {
-    opacity: 0.45;
+    opacity: 0.58;
   }
   to {
     transform: scale(7.2);
