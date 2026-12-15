@@ -1247,6 +1247,99 @@ function drawStars() {
   requestAnimationFrame(drawStars);
 }
 
+/* ---------- 13.5 舞台里的夜空 ---------- */
+// 播放器中间那块大片渐变原本是空的，铺一层慢慢漂的星星和一轮小月亮
+const stageCanvas = $('stage-canvas');
+const stageCtx = stageCanvas ? stageCanvas.getContext('2d') : null;
+let stageStars = [];
+let stageSparkles = [];
+let stageMoon = null;
+
+function sizeStageCanvas() {
+  if (!stageCanvas || !stageCtx) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = stageCanvas.getBoundingClientRect();
+  const w = Math.max(1, rect.width);
+  const h = Math.max(1, rect.height);
+  stageCanvas.width = Math.floor(w * dpr);
+  stageCanvas.height = Math.floor(h * dpr);
+  stageCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  stageStars = Array.from({ length: Math.round((w * h) / 9000) }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    r: Math.random() * 1.3 + 0.3,
+    vx: (Math.random() - 0.5) * 0.09,
+    vy: (Math.random() - 0.5) * 0.07,
+    alpha: Math.random() * 0.55 + 0.12,
+    warm: Math.random() > 0.5
+  }));
+
+  stageSparkles = Array.from({ length: 3 }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h * 0.8,
+    size: 3 + Math.random() * 3.4,
+    vx: (Math.random() - 0.5) * 0.05,
+    vy: (Math.random() - 0.5) * 0.04,
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.0007 + Math.random() * 0.0012,
+    warm: true
+  }));
+
+  stageMoon = { x: w * 0.87, y: h * 0.3, r: Math.max(14, Math.min(30, h * 0.2)), phase: 0 };
+}
+
+function drawStageSky() {
+  if (!stageCtx || !stageCanvas) return;
+
+  const w = stageCanvas.getBoundingClientRect().width;
+  const h = stageCanvas.getBoundingClientRect().height;
+  if (w < 4 || h < 4) {
+    requestAnimationFrame(drawStageSky);
+    return;
+  }
+
+  const now = performance.now();
+  stageCtx.clearRect(0, 0, w, h);
+
+  stageStars.forEach((s) => {
+    s.x += s.vx;
+    s.y += s.vy;
+    if (s.x < 0) s.x = w;
+    if (s.x > w) s.x = 0;
+    if (s.y < 0) s.y = h;
+    if (s.y > h) s.y = 0;
+
+    const twinkle = 0.6 + 0.4 * Math.sin(now * 0.0012 + s.x);
+    stageCtx.beginPath();
+    stageCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    stageCtx.fillStyle = s.warm
+      ? 'rgba(255,226,150,' + s.alpha * twinkle + ')'
+      : 'rgba(170,205,255,' + s.alpha * twinkle + ')';
+    stageCtx.fill();
+  });
+
+  stageSparkles.forEach((sp) => {
+    sp.x += sp.vx;
+    sp.y += sp.vy;
+    if (sp.x < -10) sp.x = w + 10;
+    if (sp.x > w + 10) sp.x = -10;
+    if (sp.y < -10) sp.y = h + 10;
+    if (sp.y > h + 10) sp.y = -10;
+
+    const twinkle = 0.45 + 0.55 * Math.abs(Math.sin(now * sp.speed + sp.phase));
+    drawSparkle(stageCtx, sp.x, sp.y, sp.size, 0.3 + twinkle * 0.45, sp.warm);
+  });
+
+  if (stageMoon) {
+    stageMoon.x = w * 0.87 + Math.sin(now * 0.00005) * w * 0.05;
+    stageMoon.y = h * 0.3 + Math.sin(now * 0.00008 + 1) * 6;
+    drawMoon(stageCtx, stageMoon, 0.55);
+  }
+
+  requestAnimationFrame(drawStageSky);
+}
+
 /* ---------- 14. 提示条 ---------- */
 let toastTimer = null;
 
@@ -1550,6 +1643,9 @@ function boot() {
   sizeBgCanvas();
   drawStars();
 
+  sizeStageCanvas();
+  drawStageSky();
+
   sizeVizCanvas();
   drawViz();
 
@@ -1591,6 +1687,7 @@ function boot() {
 
 window.addEventListener('resize', () => {
   sizeBgCanvas();
+  sizeStageCanvas();
   sizeVizCanvas();
 });
 
@@ -1598,6 +1695,7 @@ window.addEventListener('resize', () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     sizeVizCanvas();
+    sizeStageCanvas();
     sizeBgCanvas();
   }
 });

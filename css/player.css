@@ -866,6 +866,24 @@ body.is-playing .cover-wrapper {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.9);
 }
 
+/* 舞台里的夜空画布：铺满整块，压在内容下面 */
+#stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+/* 舞台内容要压在夜空画布上面 */
+.stage-center,
+#viz-canvas {
+  position: relative;
+  z-index: 2;
+}
+
 /* 旋转彩光 */
 .stage::before {
   content: "";
