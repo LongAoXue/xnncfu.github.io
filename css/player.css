@@ -1331,14 +1331,17 @@ footer {
 /* ---------- 13.9 滚动歌词 ---------- */
 .lyric-layer {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 76px;      /* 给底部频谱让位，歌词不压在柱子上 */
   z-index: 3;
   display: none;
   overflow: hidden;
-  padding: 14px 6%;
+  padding: 10px 6%;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
-  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20%, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 20%, #000 80%, transparent);
 }
 
 /* 有歌词且正在播放时才露出来 */
@@ -1379,8 +1382,8 @@ footer {
 
 /* 歌词出现时，把黑胶和歌名压暗当背景，别跟字打架 */
 .stage.has-lyric .stage-disc {
-  opacity: 0.22;
-  filter: saturate(0.7);
+  opacity: 0.12;
+  filter: saturate(0.6);
 }
 
 .stage.has-lyric .stage-now {
@@ -1566,6 +1569,15 @@ footer {
     margin-top: 6px;
     padding: 6px 10px;
     gap: 4px;
+  }
+  /* 紧凑舞台只有 112px 高，歌词区要跟着收窄，否则一行都露不出来 */
+  .lyric-layer {
+    bottom: 48px;
+    padding: 4px 4%;
+  }
+  .lyric-line {
+    font-size: 12.5px;
+    padding: 4px 6px;
   }
   .stage-center {
     flex: 0 0 auto;
