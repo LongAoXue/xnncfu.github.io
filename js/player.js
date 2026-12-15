@@ -1749,6 +1749,12 @@ document.addEventListener(
     burst.className = 'ripple-burst';
     burst.style.left = x + 'px';
     burst.style.top = y + 'px';
+    burst.dataset.born = String(performance.now());
+
+    // 顺手清掉超时没被回收的旧波（后台节流时定时器会被延后，别让 DOM 越攒越多）
+    document.querySelectorAll('.ripple-burst').forEach((old) => {
+      if (Number(old.dataset.born || 0) + 3000 < performance.now()) old.remove();
+    });
 
     // 一次点击只出一波（颜色在同一条波前里渐变），不再错峰叠成好几圈
     const ring = document.createElement('span');
