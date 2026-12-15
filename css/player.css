@@ -1256,45 +1256,141 @@ footer {
   }
 }
 
-/* 全站点击涟漪：fixed 定位，页面任何位置按下都有 */
-.ripple-global {
+/* 全站点击涟漪：从点击点朝四面八方推出多层光环，一直扩散到屏幕外 */
+.ripple-burst {
   position: fixed;
   z-index: 9998;
-  width: 24px;
-  height: 24px;
-  margin: -12px 0 0 -12px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.ripple-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
   border-radius: 50%;
   pointer-events: none;
-  border: 2px solid rgba(255, 226, 150, 0.85);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.04);
   background: radial-gradient(
     circle,
-    rgba(255, 249, 214, 0.5),
-    rgba(255, 214, 120, 0.14) 52%,
-    rgba(255, 200, 90, 0) 72%
+    rgba(255, 248, 214, 0) 0%,
+    rgba(255, 240, 190, 0.05) 38%,
+    rgba(255, 226, 150, 0.24) 47%,
+    rgba(255, 214, 120, 0.1) 52%,
+    rgba(255, 200, 90, 0) 62%
   );
-  box-shadow: 0 0 18px rgba(255, 210, 120, 0.55);
-  animation: ripple-global 640ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+  animation: ripple-expand 1400ms cubic-bezier(0.15, 0.6, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
-@keyframes ripple-global {
-  from {
-    transform: scale(0.35);
+/* 三层错开，形成一圈接一圈往外的波 */
+.ripple-ring:nth-child(2) {
+  animation-delay: 130ms;
+  background: radial-gradient(
+    circle,
+    rgba(190, 226, 255, 0) 0%,
+    rgba(190, 226, 255, 0.04) 40%,
+    rgba(150, 205, 255, 0.2) 48%,
+    rgba(140, 200, 255, 0) 60%
+  );
+}
+
+.ripple-ring:nth-child(3) {
+  animation-delay: 270ms;
+  background: radial-gradient(
+    circle,
+    rgba(255, 210, 240, 0) 0%,
+    rgba(255, 210, 240, 0.04) 41%,
+    rgba(255, 180, 220, 0.17) 49%,
+    rgba(255, 170, 210, 0) 61%
+  );
+}
+
+@keyframes ripple-expand {
+  0% {
+    transform: translate(-50%, -50%) scale(0.04);
     opacity: 0.95;
   }
-  60% {
-    opacity: 0.58;
+  18% {
+    opacity: 0.8;
   }
-  to {
-    transform: scale(7.2);
+  100% {
+    transform: translate(-50%, -50%) scale(1);
     opacity: 0;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ripple-global {
+  .ripple-burst {
     display: none;
   }
+}
+
+/* ---------- 13.9 滚动歌词 ---------- */
+.lyric-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: none;
+  overflow: hidden;
+  padding: 14px 6%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 82%, transparent);
+}
+
+/* 有歌词且正在播放时才露出来 */
+.stage.has-lyric .lyric-layer {
+  display: block;
+}
+
+.lyric-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 520ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  will-change: transform;
+}
+
+.lyric-line {
+  margin: 0;
+  padding: 7px 10px;
+  max-width: 100%;
+  font-size: 15px;
+  line-height: 1.35;
+  color: rgba(214, 226, 250, 0.4);
+  text-align: center;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+  transition: color 320ms ease, transform 320ms ease, opacity 320ms ease;
+}
+
+.lyric-line.active {
+  color: #ffe6a2;
+  font-weight: 700;
+  transform: scale(1.07);
+  text-shadow: 0 0 18px rgba(255, 206, 110, 0.6), 0 2px 12px rgba(0, 0, 0, 0.6);
+}
+
+/* 歌词出现时，把黑胶和歌名压暗当背景，别跟字打架 */
+.stage.has-lyric .stage-disc {
+  opacity: 0.22;
+  filter: saturate(0.7);
+}
+
+.stage.has-lyric .stage-now {
+  opacity: 0;
+}
+
+/* 播放时停掉向右循环的斜向扫光；暂停时再慢慢飘 */
+.stage.is-playing::after {
+  animation-play-state: paused;
+  opacity: 0.35;
 }
 
 /* ---------- 14. 弹窗 ---------- */

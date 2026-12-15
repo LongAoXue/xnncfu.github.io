@@ -75,6 +75,9 @@ const volume = $('volume');
 
 const stageDiscLabel = $('stage-disc-label');
 const stageNow = $('stage-now');
+const stageEl = document.querySelector('.stage');
+const lyricLayer = $('lyric-layer');
+const lyricTrack = $('lyric-track');
 const toastEl = $('toast');
 
 /* ---------- 3. 状态 ---------- */
@@ -821,6 +824,7 @@ function loadTrack(track, autoplay) {
   }
 
   paintCover(track);
+  loadLyric(track);
   paintFavBtn();
   renderPlaylist();
   highlightCurrent();
@@ -878,6 +882,7 @@ function setPlaying(state) {
         : (audio.currentTime > 0 ? '已暂停' : (current ? '待播放' : '未播放')));
   document.body.classList.toggle('is-playing', state);
   document.body.classList.toggle('is-paused', !state);
+  stageEl.classList.toggle('is-playing', state);
 }
 
 function nextTrack(auto) {
@@ -1340,6 +1345,115 @@ function drawStageSky() {
   requestAnimationFrame(drawStageSky);
 }
 
+/* ---------- 13.8 滚动歌词 ---------- */
+// 本地曲和在线曲都没有自带 lrc，按「歌名 + 歌手」找一份；找不到就老实藏起来，
+// 这时舞台只留频谱跳动（斜向扫光已停），不会出现空壳歌词面板
+let lyricLines = [];
+let lyricIndex = -1;
+let lyricToken = 0;
+const lyricCache = new Map();
+
+function resetLyric() {
+  lyricLines = [];
+  lyricIndex = -1;
+  if (lyricTrack) {
+    lyricTrack.textContent = '';
+    lyricTrack.style.transform = 'translateY(0px)';
+  }
+  if (stageEl) stageEl.classList.remove('has-lyric');
+}
+
+function applyLyric(lines, token) {
+  if (token !== lyricToken) return;   // 已经切歌了，丢掉过期结果
+  lyricLines = Array.isArray(lines) ? lines : [];
+  lyricIndex = -1;
+
+  if (!lyricLines.length) {
+    resetLyric();
+    return;
+  }
+  if (!lyricTrack || !stageEl) return;
+
+  const frag = document.createDocumentFragment();
+  lyricLines.forEach((line) => {
+    const p = document.createElement('p');
+    p.className = 'lyric-line';
+    p.textContent = line.text;
+    frag.appendChild(p);
+  });
+
+  lyricTrack.textContent = '';
+  lyricTrack.appendChild(frag);
+  lyricTrack.style.transform = 'translateY(0px)';
+  stageEl.classList.add('has-lyric');
+
+  syncLyric(audio.currentTime);
+}
+
+async function loadLyric(track) {
+  if (!track) {
+    resetLyric();
+    return;
+  }
+
+  const key = (track.title || '') + '|' + (track.artist || '');
+  const token = ++lyricToken;
+  resetLyric();
+
+  if (lyricCache.has(key)) {
+    applyLyric(lyricCache.get(key), token);
+    return;
+  }
+
+  try {
+    const url =
+      '/api/lyric?title=' + encodeURIComponent(track.title || '') +
+      '&artist=' + encodeURIComponent(track.artist || '');
+    const res = await fetch(url, { credentials: 'same-origin' });
+    const data = await res.json();
+    const lines = (data && Array.isArray(data.lines)) ? data.lines : [];
+    lyricCache.set(key, lines);
+    applyLyric(lines, token);
+  } catch (err) {
+    lyricCache.set(key, []);
+    applyLyric([], token);
+  }
+}
+
+// 二分找当前该唱哪一行，然后把这一行挪到舞台正中
+function syncLyric(t) {
+  if (!lyricLines.length || !lyricTrack) return;
+
+  let lo = 0;
+  let hi = lyricLines.length - 1;
+  let idx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lyricLines[mid].t <= t + 0.12) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  if (idx === lyricIndex) return;
+  lyricIndex = idx;
+
+  const nodes = lyricTrack.children;
+  for (let i = 0; i < nodes.length; i++) {
+    nodes[i].classList.toggle('active', i === idx);
+  }
+
+  if (idx >= 0 && nodes[idx]) {
+    const el = nodes[idx];
+    const offset = el.offsetTop + el.offsetHeight / 2;
+    lyricTrack.style.transform = 'translateY(' + (-offset) + 'px)';
+  } else {
+    lyricTrack.style.transform = 'translateY(0px)';
+  }
+}
+
 /* ---------- 14. 提示条 ---------- */
 let toastTimer = null;
 
@@ -1458,6 +1572,7 @@ audio.addEventListener('loadedmetadata', () => {
 });
 
 audio.addEventListener('timeupdate', paintProgress);
+audio.addEventListener('timeupdate', () => syncLyric(audio.currentTime));
 
 // 用 playing 而不是 play：play 只是“开始请求播放”，加载失败时也会触发，
 // 会让放不出来的歌显示成“播放中”。playing 表示真的出声了。
@@ -1615,7 +1730,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ---------- 16. 波纹点击效果（全站） ---------- */
-// 原来只在 .ripple-target 上出现，现在页面任何位置按下都会以鼠标位置为圆心扩散
+// 页面任何位置按下，都从鼠标点朝外推出三层光环，一路扩散到屏幕外面去
 const rippleReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 document.addEventListener(
@@ -1624,16 +1739,31 @@ document.addEventListener(
     if (rippleReduced.matches) return;
     if (e.button !== undefined && e.button > 0) return;
 
-    const dot = document.createElement('span');
-    dot.className = 'ripple-global';
-    dot.style.left = e.clientX + 'px';
-    dot.style.top = e.clientY + 'px';
-    document.body.appendChild(dot);
+    const x = e.clientX;
+    const y = e.clientY;
+    // 直径取「点击点到最远那个角」的两倍多一点，保证最大的一圈能铺满整屏并溢出边界
+    const far = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const size = far * 2.15;
 
-    // animationend 在某些环境下不触发（比如元素被隐藏），补一个兜底移除
-    const kill = () => dot.remove();
-    dot.addEventListener('animationend', kill, { once: true });
-    setTimeout(kill, 900);
+    const burst = document.createElement('div');
+    burst.className = 'ripple-burst';
+    burst.style.left = x + 'px';
+    burst.style.top = y + 'px';
+
+    for (let i = 0; i < 3; i++) {
+      const ring = document.createElement('span');
+      ring.className = 'ripple-ring';
+      ring.style.width = size + 'px';
+      ring.style.height = size + 'px';
+      burst.appendChild(ring);
+    }
+
+    document.body.appendChild(burst);
+
+    const kill = () => burst.remove();
+    burst.lastChild.addEventListener('animationend', kill, { once: true });
+    // 兜底：动画事件丢失时也要清掉，别把 DOM 越攒越多
+    setTimeout(kill, 2200);
   },
   { passive: true }
 );
