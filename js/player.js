@@ -1020,8 +1020,8 @@ function ensureAudioGraph() {
     audioCtx = new AC();
     const source = audioCtx.createMediaElementSource(audio);
     analyser = audioCtx.createAnalyser();
-    analyser.fftSize = 128;
-    analyser.smoothingTimeConstant = 0.82;
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.7;
     source.connect(analyser);
     analyser.connect(audioCtx.destination);
     freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -1042,7 +1042,7 @@ function drawViz() {
     return;
   }
 
-  const bars = Math.max(24, Math.min(64, Math.floor(w / 14)));
+  const bars = Math.max(26, Math.min(72, Math.floor(w / 12)));
   const gap = 3;
   const barW = Math.max(2, (w - gap * (bars - 1)) / bars);
   const t = performance.now() / 260;
@@ -1055,15 +1055,17 @@ function drawViz() {
     let level;
 
     if (graphState === 'ok' && isPlaying) {
-      const idx = Math.floor((i / bars) * freqData.length * 0.75);
+      const idx = Math.floor((i / bars) * freqData.length * 0.72);
       level = freqData[idx] / 255;
+      // 伽马提亮：把中低音量也顶起来，跳动幅度明显变大
+      level = Math.pow(level, 0.55) * 1.25;
     } else {
-      const base = isPlaying ? 0.62 : 0.3;
-      level = base * (0.35 + 0.65 * Math.abs(Math.sin(t + i * 0.42)));
+      const base = isPlaying ? 0.72 : 0.26;
+      level = base * (0.3 + 0.7 * Math.abs(Math.sin(t + i * 0.42)));
     }
 
-    level = Math.max(0.1, Math.min(1, level));
-    const barH = level * (h - 10);
+    level = Math.max(0.08, Math.min(1, level));
+    const barH = level * (h - 4);
     const x = i * (barW + gap);
     const y = h - barH;
 
@@ -1099,6 +1101,8 @@ function roundRect(ctx, x, y, w, h, r) {
 const bgCanvas = $('bg-canvas');
 const bgCtx = bgCanvas.getContext('2d');
 let stars = [];
+let sparkles = [];   // 会闪烁的四角星
+let moon = null;     // 慢慢飘的月亮
 
 function sizeBgCanvas() {
   const dpr = window.devicePixelRatio || 1;
@@ -1106,22 +1110,102 @@ function sizeBgCanvas() {
   bgCanvas.height = Math.floor(window.innerHeight * dpr);
   bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  const count = Math.round((window.innerWidth * window.innerHeight) / 26000);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const count = Math.round((w * h) / 26000);
   stars = Array.from({ length: Math.min(90, Math.max(24, count)) }, () => ({
-    x: Math.random() * window.innerWidth,
-    y: Math.random() * window.innerHeight,
+    x: Math.random() * w,
+    y: Math.random() * h,
     r: Math.random() * 1.6 + 0.5,
     vx: (Math.random() - 0.5) * 0.16,
     vy: (Math.random() - 0.5) * 0.16,
     alpha: Math.random() * 0.5 + 0.15,
     hue: Math.random() > 0.5 ? '255,214,110' : '135,200,255'
   }));
+
+  // 四角星：少而精，缓慢漂移 + 呼吸闪烁
+  sparkles = Array.from({ length: 7 }, () => ({
+    x: Math.random() * w,
+    y: Math.random() * h,
+    size: 3 + Math.random() * 4.5,
+    vx: (Math.random() - 0.5) * 0.09,
+    vy: (Math.random() - 0.5) * 0.09,
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.0009 + Math.random() * 0.0016,
+    warm: Math.random() > 0.45
+  }));
+
+  moon = {
+    x: w * 0.82,
+    y: h * 0.16,
+    r: Math.max(26, Math.min(46, w * 0.032)),
+    phase: Math.random() * Math.PI * 2
+  };
+}
+
+// 四角星：中心实心 + 四个方向渐隐的光刺
+function drawSparkle(ctx, x, y, size, alpha, warm) {
+  const tint = warm ? '255,226,150' : '190,220,255';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+
+  const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 2.2);
+  grad.addColorStop(0, 'rgba(' + tint + ',0.95)');
+  grad.addColorStop(1, 'rgba(' + tint + ',0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(' + tint + ',0.75)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  [0, Math.PI / 2, Math.PI, Math.PI * 1.5].forEach((a) => {
+    const len = a === 0 || a === Math.PI ? size * 2.6 : size * 1.7;
+    ctx.moveTo(Math.cos(a) * size * 0.4, Math.sin(a) * size * 0.4);
+    ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+  });
+  ctx.stroke();
+  ctx.restore();
+}
+
+// 月牙：两个圆错位相减，边缘带柔光
+function drawMoon(ctx, m, alpha) {
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.globalAlpha = alpha;
+
+  const glow = ctx.createRadialGradient(0, 0, m.r * 0.4, 0, 0, m.r * 2.6);
+  glow.addColorStop(0, 'rgba(255,236,180,0.28)');
+  glow.addColorStop(1, 'rgba(255,236,180,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(0, 0, m.r * 2.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, m.r, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,240,196,0.92)';
+  ctx.shadowColor = 'rgba(255,226,150,0.9)';
+  ctx.shadowBlur = 18;
+  ctx.fill();
+
+  // 挖掉一块做出月牙
+  ctx.shadowBlur = 0;
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.arc(m.r * 0.62, -m.r * 0.34, m.r * 0.92, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function drawStars() {
   const w = window.innerWidth;
   const h = window.innerHeight;
   bgCtx.clearRect(0, 0, w, h);
+
+  const now = performance.now();
 
   stars.forEach((s) => {
     s.x += s.vx;
@@ -1140,6 +1224,26 @@ function drawStars() {
   });
 
   bgCtx.shadowBlur = 0;
+
+  sparkles.forEach((sp) => {
+    sp.x += sp.vx;
+    sp.y += sp.vy;
+    if (sp.x < -20) sp.x = w + 20;
+    if (sp.x > w + 20) sp.x = -20;
+    if (sp.y < -20) sp.y = h + 20;
+    if (sp.y > h + 20) sp.y = -20;
+
+    const twinkle = 0.45 + 0.55 * Math.abs(Math.sin(now * sp.speed + sp.phase));
+    drawSparkle(bgCtx, sp.x, sp.y, sp.size, 0.35 + twinkle * 0.5, sp.warm);
+  });
+
+  if (moon) {
+    // 月亮沿很慢的正弦轨迹漂，永远不抢主体内容的视线
+    moon.x = w * 0.82 + Math.sin(now * 0.00004 + moon.phase) * w * 0.06;
+    moon.y = h * 0.16 + Math.sin(now * 0.00006) * 14;
+    drawMoon(bgCtx, moon, 0.5);
+  }
+
   requestAnimationFrame(drawStars);
 }
 
@@ -1417,30 +1521,29 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-/* ---------- 16. 波纹点击效果 ---------- */
-document.addEventListener('pointerdown', (e) => {
-  const host = e.target.closest('.ripple-target');
-  if (!host) return;
+/* ---------- 16. 波纹点击效果（全站） ---------- */
+// 原来只在 .ripple-target 上出现，现在页面任何位置按下都会以鼠标位置为圆心扩散
+const rippleReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const rect = host.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
-  const size = Math.max(rect.width, rect.height) * 0.55;
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (rippleReduced.matches) return;
+    if (e.button !== undefined && e.button > 0) return;
 
-  const outer = document.createElement('span');
-  outer.className = 'ripple-circle';
-  const inner = document.createElement('span');
-  inner.className = 'ripple-circle-inner';
+    const dot = document.createElement('span');
+    dot.className = 'ripple-global';
+    dot.style.left = e.clientX + 'px';
+    dot.style.top = e.clientY + 'px';
+    document.body.appendChild(dot);
 
-  [outer, inner].forEach((span) => {
-    span.style.left = x + 'px';
-    span.style.top = y + 'px';
-    span.style.width = size + 'px';
-    span.style.height = size + 'px';
-    host.appendChild(span);
-    span.addEventListener('animationend', () => span.remove());
-  });
-});
+    // animationend 在某些环境下不触发（比如元素被隐藏），补一个兜底移除
+    const kill = () => dot.remove();
+    dot.addEventListener('animationend', kill, { once: true });
+    setTimeout(kill, 900);
+  },
+  { passive: true }
+);
 
 /* ---------- 17. 初始化 ---------- */
 function boot() {
