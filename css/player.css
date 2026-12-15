@@ -1385,7 +1385,8 @@ footer {
 @media (max-width: 1080px) {
   .layout {
     grid-template-columns: 1.1fr 1.2fr;
-    grid-template-rows: minmax(300px, 1.15fr) minmax(200px, 0.85fr);
+    /* 第一行按播放器内容自适应，避免小笔记本上把频谱和舞台裁掉 */
+    grid-template-rows: auto minmax(160px, 1fr);
     grid-template-areas:
       "player player"
       "search playlist";
@@ -1406,7 +1407,7 @@ footer {
   /* 播放器横跨两栏后高度变矮，舞台改成「小唱片 + 频谱条」的紧凑横排，
      否则 176px 大唱片会被裁掉 */
   .stage {
-    min-height: 96px;
+    min-height: 112px;
     margin-top: 6px;
     padding: 6px 10px;
     gap: 4px;
@@ -1437,8 +1438,8 @@ footer {
     text-align: left;
   }
   #viz-canvas {
-    flex: 0 0 34px;
-    height: 34px;
+    flex: 0 0 44px;
+    height: 44px;
   }
 }
 
