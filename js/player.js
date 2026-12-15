@@ -1750,18 +1750,17 @@ document.addEventListener(
     burst.style.left = x + 'px';
     burst.style.top = y + 'px';
 
-    for (let i = 0; i < 3; i++) {
-      const ring = document.createElement('span');
-      ring.className = 'ripple-ring';
-      ring.style.width = size + 'px';
-      ring.style.height = size + 'px';
-      burst.appendChild(ring);
-    }
+    // 一次点击只出一波（颜色在同一条波前里渐变），不再错峰叠成好几圈
+    const ring = document.createElement('span');
+    ring.className = 'ripple-ring';
+    ring.style.width = size + 'px';
+    ring.style.height = size + 'px';
+    burst.appendChild(ring);
 
     document.body.appendChild(burst);
 
     const kill = () => burst.remove();
-    burst.lastChild.addEventListener('animationend', kill, { once: true });
+    ring.addEventListener('animationend', kill, { once: true });
     // 兜底：动画事件丢失时也要清掉，别把 DOM 越攒越多
     setTimeout(kill, 2200);
   },

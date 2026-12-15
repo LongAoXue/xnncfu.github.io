@@ -1275,38 +1275,18 @@ footer {
   transform: translate(-50%, -50%) scale(0.04);
   background: radial-gradient(
     circle,
-    rgba(255, 248, 214, 0) 0%,
-    rgba(255, 240, 190, 0.10) 36%,
-    rgba(255, 228, 156, 0.46) 46%,
-    rgba(255, 214, 120, 0.20) 53%,
-    rgba(255, 200, 90, 0) 62%
+    rgba(255, 248, 214, 0) 32%,
+    rgba(255, 240, 190, 0.12) 37%,
+    rgba(255, 228, 156, 0.44) 43%,
+    rgba(150, 205, 255, 0.3) 49%,
+    rgba(255, 180, 220, 0.22) 55%,
+    rgba(255, 170, 210, 0) 63%
   );
   animation: ripple-expand 1650ms cubic-bezier(0.15, 0.6, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
-/* 三层错开，形成一圈接一圈往外的波 */
-.ripple-ring:nth-child(2) {
-  animation-delay: 130ms;
-  background: radial-gradient(
-    circle,
-    rgba(190, 226, 255, 0) 0%,
-    rgba(190, 226, 255, 0.09) 38%,
-    rgba(150, 205, 255, 0.38) 47%,
-    rgba(140, 200, 255, 0) 60%
-  );
-}
-
-.ripple-ring:nth-child(3) {
-  animation-delay: 270ms;
-  background: radial-gradient(
-    circle,
-    rgba(255, 210, 240, 0) 0%,
-    rgba(255, 210, 240, 0.09) 39%,
-    rgba(255, 180, 220, 0.33) 48%,
-    rgba(255, 170, 210, 0) 61%
-  );
-}
+/* 一次点击只出一波：颜色在同一个波前里渐变（暖金 → 浅蓝 → 淡粉），不再叠成好几圈 */
 
 @keyframes ripple-expand {
   0% {
@@ -1393,10 +1373,11 @@ footer {
   opacity: 0;
 }
 
-/* 播放时停掉向右循环的斜向扫光；暂停时再慢慢飘 */
+/* 播放时（不管有没有歌词）斜向扫光直接消失，不是停在那儿；暂停才重新慢慢飘 */
 .stage.is-playing::after {
   animation-play-state: paused;
-  opacity: 0.35;
+  opacity: 0;
+  transition: opacity 300ms ease;
 }
 
 /* ---------- 14. 弹窗 ---------- */
