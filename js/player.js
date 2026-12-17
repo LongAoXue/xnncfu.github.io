@@ -245,7 +245,6 @@ async function revertFavs() {
     toast('现在没有未提交的改动');
     return;
   }
-  if (!confirm('放弃本机还没提交的收藏改动，回到仓库里的那一份？\n（已经提交过的收藏不受影响）')) return;
 
   favsDirty = false;
   favsRemoved = new Set();
