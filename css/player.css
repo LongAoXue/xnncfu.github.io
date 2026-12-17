@@ -543,6 +543,27 @@ body.is-paused .logo-disc {
   text-align: center;
 }
 
+/* 歌单读不到（多半是会话过期）时的提示块 */
+.empty-tip.load-error {
+  margin: 8px 2px;
+  padding: 16px 12px;
+  color: #ffd9d9;
+  background: rgba(255, 90, 90, 0.08);
+  border: 1px solid rgba(255, 90, 90, 0.26);
+  border-radius: 12px;
+}
+
+.empty-tip.load-error .tip-small {
+  display: inline-block;
+  margin-top: 4px;
+  color: #b9a9b4;
+}
+
+.empty-tip.load-error .btn {
+  display: inline-block;
+  margin-top: 10px;
+}
+
 /* ---------- 9. 中：播放器 ---------- */
 .player-panel {
   background:

@@ -18,6 +18,8 @@ const FAV_DIRTY_KEY = 'music-favs-dirty';     // 收藏改过但还没提交
 const ONLINE_OVERLAY_KEY = 'music-online-v1';  // 本机新增、还没写进仓库的在线歌
 const ONLINE_REMOVED_KEY = 'music-online-removed'; // 本机从仓库歌单里删掉的 id，提交时一并剔除
 const LAST_TAB_KEY = 'music-last-tab';         // 上次停在哪个列表，下次打开还停那儿
+const HISTORY_KEY = 'music-history';           // 听过的歌（最近的在最前）
+const HISTORY_MAX = 120;                       // 最多记多少首
 
 const SOURCE_NAME = { kuwo: '酷我', netease: '网易', qq: 'QQ' };
 
@@ -100,6 +102,8 @@ let qIndex = -1;       // 当前曲目在队列里的下标
 let mode = 'list';     // list | single | shuffle
 let tab = 'fav';       // local | online | fav（默认停在收藏，进站就能看到喜欢的歌）
 let onlineRemoved = new Set(); // 本机从仓库在线歌单里删掉、还没提交的 id
+let HISTORY = [];       // 听过的歌，最近的在前
+let localLoadError = ''; // 本地歌单加载失败的原因（用来判断是不是登录过期）
 let filterText = '';   // 右栏筛选框
 let isPlaying = false;
 let playRequested = false; // 用户是否点过播放（用来区分"预取失败"和"真有歌放不出来"）
@@ -268,6 +272,13 @@ function loadLocalPlaylist() {
     })
     .then((data) => {
       LOCAL = (Array.isArray(data) ? data : []).map(toLocalTrack);
+      localLoadError = '';
+      return LOCAL;
+    })
+    .catch((err) => {
+      // 本地歌单读不到时不要让整页崩掉：在线和收藏还能用，原因记下来给界面提示
+      localLoadError = String((err && err.message) || err);
+      LOCAL = [];
       return LOCAL;
     });
 }
@@ -336,6 +347,40 @@ function saveOnlineRemoved() {
   } catch (e) {}
 }
 
+/* ---------- 2b. 听过 ---------- */
+
+function loadHistory() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    HISTORY = Array.isArray(arr) ? arr.filter((t) => t && t.key) : [];
+  } catch (e) {
+    HISTORY = [];
+  }
+  return HISTORY;
+}
+
+function saveHistory() {
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(HISTORY.slice(0, HISTORY_MAX)));
+  } catch (e) {}
+}
+
+// 真正开播时记一笔：已有的挪到最前，没了的截掉
+function pushHistory(track) {
+  if (!track || !track.key) return;
+  const rec = { ...track, playedAt: new Date().toISOString() };
+  delete rec.localOnly;
+  HISTORY = [rec].concat(HISTORY.filter((t) => t.key !== track.key)).slice(0, HISTORY_MAX);
+  saveHistory();
+}
+
+function removeHistory(key) {
+  HISTORY = HISTORY.filter((t) => t.key !== key);
+  saveHistory();
+  renderPlaylist();
+  toast('已从听过里删掉');
+}
+
 /* ---------- 7. 渲染 ---------- */
 
 // 判断是不是"没有真实封面"
@@ -372,6 +417,7 @@ function listForTab(which) {
   let list;
   if (which === 'local') list = LOCAL;
   else if (which === 'online') list = ONLINE;
+  else if (which === 'history') list = HISTORY;
   else list = LOCAL.concat(ONLINE).filter((t) => favs.has(t.key));
 
   const kw = filterText.trim().toLowerCase();
@@ -386,12 +432,16 @@ function listForTab(which) {
 }
 
 // 右栏播放列表
-function renderPlaylist() {
-  const list = listForTab(tab);
+function renderPlaylist() {  const list = listForTab(tab);
 
-  const label = { local: '本地歌单', online: '在线歌单', fav: '我的收藏' }[tab];
+  const label = { local: '本地歌单', online: '在线歌单', fav: '我的收藏', history: '听过' }[tab];
   playlistInfo.textContent = label + ' · ' + list.length + ' 首';
-  playlistTip.textContent = tab === 'online' ? '点 ＋ 存进歌单的歌在这里' : '点击任意一首播放';
+  playlistTip.textContent =
+    tab === 'online'
+      ? '点 ＋ 存进歌单的歌在这里'
+      : tab === 'history'
+        ? '播放过的歌自动记在这里'
+        : '点击任意一首播放';
 
   // "在线"和"收藏"都可能存在本机改动，两个 tab 都给同步入口
   playlistTools.hidden = !(tab === 'online' || tab === 'fav');
@@ -425,7 +475,8 @@ function renderPlaylist() {
     const tips = {
       local: '本地歌单是空的<br><span class="tip-small">往 playlist.json 里加歌</span>',
       online: '在线歌单是空的<br><span class="tip-small">在左边搜歌，点 ＋ 加进来</span>',
-      fav: '还没有收藏<br><span class="tip-small">点歌曲右侧的 ♡ 试试</span>'
+      fav: '还没有收藏<br><span class="tip-small">点歌曲右侧的 ♡ 试试</span>',
+      history: '还没有听过歌<br><span class="tip-small">播放过的歌会自动记在这里</span>'
     };
     playlistList.innerHTML = '<div class="empty-tip">' + tips[tab] + '</div>';
     return;
@@ -450,11 +501,14 @@ function renderPlaylist() {
       ? '<span class="pending-dot" title="仅存在本机"></span>'
       : '';
 
-    const del = t.kind === 'online'
-      ? '<button class="btn btn-secondary btn-icon" data-act="del" title="' +
-          (t.localOnly ? '从本机歌单移除' : '从在线歌单移除（提交后写回仓库）') +
-        '">✕</button>'
-      : '';
+    const del =
+      tab === 'history'
+        ? '<button class="btn btn-secondary btn-icon" data-act="hist-del" title="从听过里删掉">✕</button>'
+        : t.kind === 'online'
+          ? '<button class="btn btn-secondary btn-icon" data-act="del" title="' +
+              (t.localOnly ? '从本机歌单移除' : '从在线歌单移除（提交后写回仓库）') +
+            '">✕</button>'
+          : '';
 
     item.innerHTML =
       '<span class="track-index">' + String(i + 1).padStart(2, '0') + '</span>' +
@@ -474,6 +528,36 @@ function renderPlaylist() {
 
   playlistList.innerHTML = '';
   playlistList.appendChild(frag);
+}
+
+// 歌单读不到时，把原因和出路直接摆在列表里，而不是留一句"歌单是空的"
+function showLoadErrorTip() {
+  if (!localLoadError) return;
+  if (LOCAL.length || ONLINE.length) return;
+
+  const expired = /401|403/.test(localLoadError);
+
+  // 一条都没有，停在哪个 tab 都一样空，切到"本地"把话说清楚
+  tab = 'local';
+  document.querySelectorAll('.tab').forEach((x) => {
+    x.classList.toggle('active', x.dataset.tab === 'local');
+  });
+  renderPlaylist();
+
+  const box = document.createElement('div');
+  box.className = 'empty-tip load-error';
+  box.innerHTML = expired
+    ? '这台设备的访问凭证失效了，歌单取不到<br>' +
+      '<span class="tip-small">重新输一次口令就恢复，收藏过的歌不会丢</span><br>' +
+      '<a class="btn btn-primary btn-text small" href="/music?logout=1">重新验证</a>'
+    : '歌单加载失败：' + escapeHtml(localLoadError) +
+      '<br><span class="tip-small">检查 /playlist.json 是否能正常访问</span>';
+
+  playlistList.innerHTML = '';
+  playlistList.appendChild(box);
+
+  trackTitle.textContent = expired ? '没能读到歌单' : '歌单加载失败';
+  trackArtist.textContent = expired ? '访问凭证可能过期了，重新验证一次' : localLoadError;
 }
 
 // 左栏搜索结果：状态条 + 结果行一起重画（哪个源先回来就先显示）
@@ -1011,7 +1095,12 @@ function loadTrack(track, autoplay) {
   document.title = track.title + ' - ' + track.artist;
   stageNow.textContent = track.title + ' · ' + track.artist;
 
-  if (autoplay) play();
+  if (autoplay) {
+    // 点开就记一笔"听过"，最近的在最前
+    pushHistory(track);
+    if (tab === 'history') renderPlaylist();
+    play();
+  }
 }
 
 function play() {
@@ -1688,6 +1777,7 @@ playlistList.addEventListener('click', (e) => {
     const kind = act.dataset.act;
     if (kind === 'fav') { toggleFav(track); return; }
     if (kind === 'del') { removeOnline(key); return; }
+    if (kind === 'hist-del') { removeHistory(key); return; }
   }
 
   playTrack(track, list);
@@ -1968,11 +2058,12 @@ function boot() {
   setPlaying(false);
 
   loadFavs();
+  loadHistory();
 
   // 打开就定位到上次停留的列表；第一次进站默认落在"我的收藏"
   try {
     const saved = localStorage.getItem(LAST_TAB_KEY);
-    if (saved === 'local' || saved === 'online' || saved === 'fav') tab = saved;
+    if (saved === 'local' || saved === 'online' || saved === 'fav' || saved === 'history') tab = saved;
   } catch (e) {}
   document.querySelectorAll('.tab').forEach((x) => {
     x.classList.toggle('active', x.dataset.tab === tab);
@@ -1984,6 +2075,7 @@ function boot() {
 
       renderPlaylist();
       paintSearchPanel();
+      showLoadErrorTip();
 
       if (LOCAL.length) {
         // 只预加载第一首，不自动播放

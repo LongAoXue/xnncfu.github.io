@@ -1,0 +1,12 @@
+# Cloudflare Pages 响应头
+# 数据文件一律不缓存：这几个 JSON 会随提交变化，缓存住就会看到旧歌单（甚至旧的空列表）
+/*.json
+  Cache-Control: no-store
+  X-Robots-Tag: noindex
+
+# 音乐站页面也别缓存，每次进来都要经过口令中间件，避免会话过期后还显示旧页面
+/music
+  Cache-Control: no-store
+
+/music.html
+  Cache-Control: no-store
