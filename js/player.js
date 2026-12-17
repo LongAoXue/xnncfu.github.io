@@ -10,8 +10,11 @@
 /* ---------- 1. 配置与工具 ---------- */
 const LOCAL_PLAYLIST_URL = '/playlist.json';
 const ONLINE_PLAYLIST_URL = '/online-playlist.json';
+const FAV_REMOTE_URL = '/favorites.json';   // 仓库里的收藏，跨设备同步用
 const FAV_KEY = 'music-favs-v2';       // 存的是曲目的稳定 key（local|标题 / online|id）
 const FAV_KEY_OLD = 'music-favs-v1';   // 老版本只存标题，用于迁移
+const FAV_REMOVED_KEY = 'music-favs-removed'; // 本机取消过的收藏，合并云端时要减掉
+const FAV_DIRTY_KEY = 'music-favs-dirty';     // 收藏改过但还没提交
 const ONLINE_OVERLAY_KEY = 'music-online-v1';  // 本机新增、还没写进仓库的在线歌
 
 const SOURCE_NAME = { kuwo: '酷我', netease: '网易', qq: 'QQ' };
@@ -171,25 +174,64 @@ function toExportItem(t) {
 
 /* ---------- 5. 收藏 ---------- */
 let favs = new Set();
+let favsRemoved = new Set();   // 本机取消过的 key，合并云端时减掉，避免"取消又被拉回来"
+let favsDirty = false;         // 收藏改过、还没写进仓库
 
 function loadFavs() {
   try {
     const raw = localStorage.getItem(FAV_KEY);
     if (raw) {
       favs = new Set(JSON.parse(raw));
-      return;
+    } else {
+      // 从老版本迁移：老版本存的是标题数组
+      const old = JSON.parse(localStorage.getItem(FAV_KEY_OLD) || '[]');
+      favs = new Set(old.map((title) => 'local|' + title));
+      localStorage.setItem(FAV_KEY, JSON.stringify([...favs]));
     }
-    // 从老版本迁移：老版本存的是标题数组
-    const old = JSON.parse(localStorage.getItem(FAV_KEY_OLD) || '[]');
-    favs = new Set(old.map((title) => 'local|' + title));
-    localStorage.setItem(FAV_KEY, JSON.stringify([...favs]));
+
+    favsRemoved = new Set(JSON.parse(localStorage.getItem(FAV_REMOVED_KEY) || '[]'));
+    favsDirty = localStorage.getItem(FAV_DIRTY_KEY) === '1';
   } catch (e) {
     favs = new Set();
   }
 }
 
 function saveFavs() {
-  try { localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); } catch (e) {}
+  try {
+    localStorage.setItem(FAV_KEY, JSON.stringify([...favs]));
+    localStorage.setItem(FAV_REMOVED_KEY, JSON.stringify([...favsRemoved]));
+    localStorage.setItem(FAV_DIRTY_KEY, favsDirty ? '1' : '0');
+  } catch (e) {}
+}
+
+// 把仓库里的 favorites.json 并进本机收藏（跨设备同步的关键一步）
+async function loadRemoteFavs() {
+  try {
+    const res = await fetch(FAV_REMOTE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return favs;
+    const data = await res.json();
+    const remote = Array.isArray(data) ? data : (Array.isArray(data && data.keys) ? data.keys : []);
+
+    let added = 0;
+    remote.forEach((key) => {
+      if (typeof key !== 'string' || !key) return;
+      if (favsRemoved.has(key)) return;   // 本机明确取消过的不再同步回来
+      if (!favs.has(key)) {
+        favs.add(key);
+        added++;
+      }
+    });
+
+    if (added) {
+      saveFavs();
+      paintFavBtn();
+      renderPlaylist();
+      highlightCurrent();
+    }
+    return favs;
+  } catch (e) {
+    return favs;
+  }
 }
 
 /* ---------- 6. 数据加载 ---------- */
@@ -310,15 +352,29 @@ function renderPlaylist() {
   playlistInfo.textContent = label + ' · ' + list.length + ' 首';
   playlistTip.textContent = tab === 'online' ? '点 ＋ 存进歌单的歌在这里' : '点击任意一首播放';
 
-  // 在线 tab 才显示"待同步 / 导出"
-  playlistTools.hidden = tab !== 'online';
+  // "在线"和"收藏"都可能存在本机改动，两个 tab 都给同步入口
+  playlistTools.hidden = !(tab === 'online' || tab === 'fav');
+  exportBtn.style.display = tab === 'online' ? '' : 'none';
+
   if (tab === 'online') {
     const mine = MINE_ONLINE.filter((t) => t.localOnly).length;
     syncTip.textContent = mine
-      ? mine + ' 条仅存在本机，导出后可写进仓库'
+      ? mine + ' 条仅存在本机，提交后可写进仓库'
       : '全部来自仓库文件';
-    exportBtn.disabled = false;
+  } else if (tab === 'fav') {
+    syncTip.textContent = favsDirty
+      ? favs.size + ' 首 · 有改动还没提交'
+      : favs.size + ' 首 · 已和仓库一致';
   }
+
+  // tab 上的小圆点：表示这个列表里还有没同步到仓库的改动
+  document.querySelectorAll('.tab').forEach((el) => {
+    const which = el.dataset.tab;
+    let pending = false;
+    if (which === 'online') pending = MINE_ONLINE.some((t) => t.localOnly);
+    else if (which === 'fav') pending = favsDirty;
+    el.classList.toggle('has-pending', pending);
+  });
 
   if (!list.length) {
     const tips = {
@@ -562,6 +618,16 @@ function doSearch() {
   });
 }
 
+// 切换右栏 tab（点 tab 和加歌后自动跳转都走这里）
+function switchTab(name) {
+  tab = name;
+  document.querySelectorAll('.tab').forEach((x) => {
+    x.classList.toggle('active', x.dataset.tab === name);
+  });
+  renderPlaylist();
+  highlightCurrent();
+}
+
 // 加入在线歌单（本机）
 function addToOnline(track) {
   if (ONLINE.some((t) => t.id === track.id)) {
@@ -579,7 +645,19 @@ function addToOnline(track) {
   ONLINE.push(entry);
   saveMineOnline();
 
-  renderPlaylist();
+  // 直接跳到"在线"列表，把刚加的歌滚到眼前闪一下，省得以为没加进去
+  switchTab('online');
+  requestAnimationFrame(() => {
+    const el = Array.prototype.find.call(
+      playlistList.querySelectorAll('.track-item'),
+      (node) => node.dataset.key === entry.key
+    );
+    if (!el) return;
+    el.classList.add('just-added');
+    el.scrollIntoView({ block: 'nearest' });
+    setTimeout(() => el.classList.remove('just-added'), 1800);
+  });
+
   $('total-count').textContent = LOCAL.length + ONLINE.length;
   toast('已加入在线歌单：' + entry.title);
 }
@@ -635,6 +713,7 @@ const GH = {
   owner: 'LongAoXue',
   repo: 'xnncfu.github.io',
   path: 'online-playlist.json',
+  favPath: 'favorites.json',
   branch: 'main'
 };
 const TOKEN_KEY = 'music-gh-token';   // 记住在本机
@@ -729,43 +808,81 @@ async function commitOnlinePlaylist() {
   const label0 = btn.textContent;
   btn.textContent = '提交中…';
 
-  try {
-    const api = '/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.path;
+  const done = [];
 
-    // 1) 先拿最新版本（同时拿到 sha，GitHub 更新文件必须带它）
-    let remote = [];
-    let sha = null;
-    try {
-      const info = await ghFetch(api + '?ref=' + GH.branch, {}, token);
-      sha = info.sha;
-      remote = JSON.parse(b64DecodeUtf8(info.content) || '[]');
-      if (!Array.isArray(remote)) remote = [];
-    } catch (e) {
-      // 文件还不存在就是第一次提交，从这里继续
-      if (!/看不到这个仓库|404/.test(String(e && e.message))) throw e;
+  try {
+    // 1) 在线歌单：只有本机真的有新增时才写，免得每次都做无意义的提交
+    const mine = MINE_ONLINE.filter((t) => t.localOnly);
+    if (mine.length) {
+      const api = '/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.path;
+
+      // 先拿最新版本（同时拿到 sha，GitHub 更新文件必须带它）
+      let remote = [];
+      let sha = null;
+      try {
+        const info = await ghFetch(api + '?ref=' + GH.branch, {}, token);
+        sha = info.sha;
+        remote = JSON.parse(b64DecodeUtf8(info.content) || '[]');
+        if (!Array.isArray(remote)) remote = [];
+      } catch (e) {
+        // 文件还不存在就是第一次提交，从这里继续
+        if (!/看不到这个仓库|404/.test(String(e && e.message))) throw e;
+      }
+
+      const merged = mergeWithRemote(remote);
+      const data = merged.map(toExportItem);
+      const body = {
+        message: '在线歌单：提交 ' + data.length + ' 首（网页端一键提交）',
+        content: b64EncodeUtf8(JSON.stringify(data, null, 2) + '\n'),
+        branch: GH.branch
+      };
+      if (sha) body.sha = sha;
+
+      await ghFetch(api, { method: 'PUT', body: JSON.stringify(body) }, token);
+
+      // 本地立即对齐新状态：都算"仓库里的歌"，草稿清空
+      REPO_ONLINE = data.map((it) => toOnlineTrack({ ...it, localOnly: false }));
+      MINE_ONLINE = [];
+      saveMineOnline();
+      ONLINE = REPO_ONLINE.slice();
+      done.push('在线歌单 ' + data.length + ' 首');
     }
 
-    const merged = mergeWithRemote(remote);
-    const data = merged.map(toExportItem);
-    const body = {
-      message: '在线歌单：提交 ' + data.length + ' 首（网页端一键提交）',
-      content: b64EncodeUtf8(JSON.stringify(data, null, 2) + '\n'),
-      branch: GH.branch
-    };
-    if (sha) body.sha = sha;
+    // 2) 收藏：改过就整份覆盖写回仓库，换设备打开时会自动并进来
+    if (favsDirty) {
+      const api2 = '/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.favPath;
+      let sha2 = null;
+      try {
+        const info = await ghFetch(api2 + '?ref=' + GH.branch, {}, token);
+        sha2 = info.sha;
+      } catch (e) {
+        if (!/看不到这个仓库|404/.test(String(e && e.message))) throw e;
+      }
 
-    // 2) 写回仓库
-    await ghFetch(api, { method: 'PUT', body: JSON.stringify(body) }, token);
+      const keys = [...favs].sort();
+      const body2 = {
+        message: '收藏：同步 ' + keys.length + ' 首（网页端一键提交）',
+        content: b64EncodeUtf8(JSON.stringify(keys, null, 2) + '\n'),
+        branch: GH.branch
+      };
+      if (sha2) body2.sha = sha2;
 
-    // 3) 本地立即对齐新状态：都算"仓库里的歌"，草稿清空
-    REPO_ONLINE = data.map((it) => toOnlineTrack({ ...it, localOnly: false }));
-    MINE_ONLINE = [];
-    saveMineOnline();
-    ONLINE = REPO_ONLINE.slice();
+      await ghFetch(api2, { method: 'PUT', body: JSON.stringify(body2) }, token);
+
+      favsDirty = false;
+      favsRemoved = new Set();
+      saveFavs();
+      done.push('收藏 ' + keys.length + ' 首');
+    }
 
     renderPlaylist();
     $('total-count').textContent = LOCAL.length + ONLINE.length;
-    toast('已提交 ' + data.length + ' 首到仓库，约 1 分钟后全设备生效');
+
+    if (!done.length) {
+      toast('没有需要同步的改动');
+    } else {
+      toast('已同步到仓库：' + done.join('、') + '，约 1 分钟后全设备生效');
+    }
   } catch (err) {
     toast('提交失败：' + String((err && err.message) || err));
   } finally {
@@ -930,12 +1047,15 @@ function toggleFav(track) {
 
   if (favs.has(target.key)) {
     favs.delete(target.key);
+    favsRemoved.add(target.key);
     toast('已取消收藏');
   } else {
     favs.add(target.key);
+    favsRemoved.delete(target.key);
     toast('已收藏：' + target.title);
   }
 
+  favsDirty = true;
   saveFavs();
   paintFavBtn();
   renderPlaylist();
@@ -1513,13 +1633,7 @@ playlistList.addEventListener('click', (e) => {
 
 // 右栏 tab
 document.querySelectorAll('.tab').forEach((t) => {
-  t.addEventListener('click', () => {
-    document.querySelectorAll('.tab').forEach((x) => x.classList.remove('active'));
-    t.classList.add('active');
-    tab = t.dataset.tab;
-    renderPlaylist();
-    highlightCurrent();
-  });
+  t.addEventListener('click', () => switchTab(t.dataset.tab));
 });
 
 // 右栏筛选
@@ -1791,6 +1905,7 @@ function boot() {
   loadFavs();
 
   Promise.all([loadLocalPlaylist(), loadOnlinePlaylist()])
+    .then(() => loadRemoteFavs())
     .then(() => {
       $('total-count').textContent = LOCAL.length + ONLINE.length;
 

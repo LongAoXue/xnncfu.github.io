@@ -1062,11 +1062,41 @@ body.is-playing .stage-disc {
 }
 
 .tab {
+  position: relative;
   padding: 3px 10px;
   border-radius: 999px;
   color: var(--text-sub);
   cursor: pointer;
   transition: background 0.18s, color 0.18s;
+}
+
+/* 这个列表里还有没同步到仓库的改动 */
+.tab.has-pending::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffcf6b;
+  box-shadow: 0 0 6px rgba(255, 207, 107, 0.9);
+  animation: tab-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes tab-dot {
+  0%, 100% { opacity: 0.55; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+/* 刚加进歌单的那一条，闪一下让人看见 */
+.track-item.just-added {
+  animation: just-added 1.6s ease-out;
+}
+
+@keyframes just-added {
+  0% { background: rgba(255, 214, 110, 0.42); }
+  100% { background: transparent; }
 }
 
 .tab.active {
