@@ -22,7 +22,21 @@ export async function onRequest({ request, params }) {
 
   // 重建 header，只保留需要的
   const headers = new Headers();
-  headers.set('Content-Type', 'audio/mpeg');          // 关键：告诉浏览器这是音频
+
+  // 按扩展名给正确的 MIME：mp3/flac/m4a 混着放，一律标 audio/mpeg 会让部分浏览器
+  // （尤其 Safari、iOS）直接判成"无法播放"。上游 GitHub 返回的是 octet-stream，不可用。
+  const ext = (String(filename).split('.').pop() || '').toLowerCase();
+  const TYPES = {
+    mp3: 'audio/mpeg',
+    m4a: 'audio/mp4',
+    mp4: 'audio/mp4',
+    aac: 'audio/aac',
+    flac: 'audio/flac',
+    wav: 'audio/wav',
+    ogg: 'audio/ogg',
+    opus: 'audio/ogg'
+  };
+  headers.set('Content-Type', TYPES[ext] || 'application/octet-stream');
   headers.set('Accept-Ranges', 'bytes');              // 关键：支持分段
   // 门禁是私有站点，不能让 Cloudflare 边缘缓存这份音频：
   // public 会让缓存绕过 middleware，未登录也能拿到已经缓存过的那一份

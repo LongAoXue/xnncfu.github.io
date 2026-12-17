@@ -86,7 +86,7 @@
   {
     "title": "相思",
     "artist": "毛阿敏",
-    "src": "/api/audio/015-%E7%9B%B8%E6%80%9D-%E6%AF%9B%E9%98%BF%E6%95%8F.mp3",
+    "src": "/api/audio/015.mp3",
     "cover": "/images/covers/default.jpg"
   },
   {
@@ -117,7 +117,7 @@
     "id": "020",
     "title": "歌唱祖国",
     "artist": "东方红乐队",
-    "src": "/api/audio/020-%E6%AD%8C%E5%94%B1%E7%A5%96%E5%9B%BD-%E4%B8%9C%E6%96%B9%E7%BA%A2%E4%B9%90%E9%98%9F.mp3",
+    "src": "/api/audio/020-.-.mp3",
     "cover": "/images/covers/default.jpg"
   }
 ]
