@@ -28,5 +28,50 @@
     "cover": "https://kwimg3.kuwo.cn/star/albumcover/800/s4s99/74/3451932382.jpg",
     "quality": "OGG",
     "addedAt": "2026-12-14T13:03:23.287Z"
+  },
+  {
+    "id": "kuwo:MUSIC_102378",
+    "source": "kuwo",
+    "kw": "爱",
+    "n": 1,
+    "br": 0,
+    "rid": "MUSIC_102378",
+    "title": "爱-《同桌的你》电影插曲",
+    "artist": "小虎队",
+    "album": "爱",
+    "duration": 269,
+    "cover": "https://img4.kuwo.cn/star/albumcover/800/s4s47/54/3288755574.jpg",
+    "quality": "OGG",
+    "addedAt": "2026-12-17T01:30:00.468Z"
+  },
+  {
+    "id": "kuwo:MUSIC_676187710",
+    "source": "kuwo",
+    "kw": "步青云",
+    "n": 1,
+    "br": 0,
+    "rid": "MUSIC_676187710",
+    "title": "步青云",
+    "artist": "泽国同学",
+    "album": "步青云",
+    "duration": 224,
+    "cover": "https://img2.kuwo.cn/star/albumcover/800/s4s56/35/1951766485.jpg",
+    "quality": "OGG",
+    "addedAt": "2026-12-17T01:31:59.827Z"
+  },
+  {
+    "id": "kuwo:MUSIC_4363243",
+    "source": "kuwo",
+    "kw": "醉春风",
+    "n": 1,
+    "br": 0,
+    "rid": "MUSIC_4363243",
+    "title": "心爱-《倚天屠龙记》电视剧主题曲",
+    "artist": "金学峰",
+    "album": "倚天屠龙记 电视剧原声带",
+    "duration": 299,
+    "cover": "https://img4.kuwo.cn/star/albumcover/800/s4s37/10/2554485459.jpg",
+    "quality": "OGG",
+    "addedAt": "2026-12-17T03:34:32.387Z"
   }
 ]
