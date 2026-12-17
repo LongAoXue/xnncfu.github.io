@@ -1682,7 +1682,9 @@ footer {
   }
   .mini-list,
   .playlist-scroll {
-    max-height: 320px;
+    max-height: 60vh;
+    /* 单栏堆叠时给个下限，别让列表在窄窗口里被挤成一条缝 */
+    min-height: 160px;
   }
   .stage {
     min-height: 220px;
