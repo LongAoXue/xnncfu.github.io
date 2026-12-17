@@ -1965,6 +1965,11 @@ footer {
   font-size: 10px;
 }
 
+/* 工具条里的按钮用 hidden 属性控制显隐时，别被 .btn 的 display 顶掉 */
+.tools-actions [hidden] {
+  display: none;
+}
+
 .btn-primary {
   color: #221a05;
   background: linear-gradient(140deg, #ffe08a, var(--accent) 55%, #c99a2e);

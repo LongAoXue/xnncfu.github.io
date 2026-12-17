@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>音乐站 · 我的音乐角落</title>
-<link rel="stylesheet" href="/css/player.css?v=20261215k">
+<link rel="stylesheet" href="/css/player.css?v=20261215l">
 </head>
 <body class="is-paused">
 
@@ -176,6 +176,7 @@
         <div id="playlist-tools" class="playlist-tools" hidden>
           <span id="sync-tip">0 条仅存在本机</span>
           <div class="tools-actions">
+            <button id="revert-btn" class="btn btn-secondary btn-text small ripple-target" title="放弃本机还没提交的收藏改动，回到仓库里的那份" hidden>撤销</button>
             <button id="export-btn" class="btn btn-secondary btn-text small ripple-target" title="把在线歌单导出成本地 online-playlist.json 文件">导出</button>
             <button id="commit-btn" class="btn btn-primary btn-text small ripple-target" title="直接提交到 GitHub 仓库，全设备同步">提交</button>
           </div>
@@ -264,7 +265,7 @@
 
 <audio id="audio" preload="metadata"></audio>
 
-<script src="/js/player.js?v=20261215k"></script>
+<script src="/js/player.js?v=20261215l"></script>
 
 </body>
 </html>
