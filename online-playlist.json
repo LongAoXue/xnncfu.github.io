@@ -58,5 +58,20 @@
     "cover": "https://img4.kuwo.cn/star/albumcover/800/s4s37/10/2554485459.jpg",
     "quality": "OGG",
     "addedAt": "2026-12-17T03:34:32.387Z"
+  },
+  {
+    "id": "netease:247172",
+    "source": "netease",
+    "kw": "花粥",
+    "n": 7,
+    "br": 1,
+    "rid": "247172",
+    "title": "二十岁的某一天",
+    "artist": "花粥",
+    "album": "早年间的一些歌",
+    "duration": null,
+    "cover": "http://p4.music.126.net/CmoiJUfMIMCBUpcozHbsIQ==/109951163914376752.jpg",
+    "quality": "320K",
+    "addedAt": "2026-12-19T01:47:28.525Z"
   }
 ]
