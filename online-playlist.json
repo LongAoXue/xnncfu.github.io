@@ -1,20 +1,5 @@
 [
   {
-    "id": "kuwo:MUSIC_228908",
-    "source": "kuwo",
-    "kw": "晴天",
-    "n": 1,
-    "br": 0,
-    "rid": "MUSIC_228908",
-    "title": "晴天",
-    "artist": "周杰伦",
-    "album": "叶惠美",
-    "duration": 269,
-    "cover": "https://kwimg4.kuwo.cn/star/albumcover/800/s3s94/93/211513640.jpg",
-    "quality": "OGG",
-    "addedAt": "2026-12-14T13:03:20.988Z"
-  },
-  {
     "id": "kuwo:MUSIC_6635124",
     "source": "kuwo",
     "kw": "晴天",
