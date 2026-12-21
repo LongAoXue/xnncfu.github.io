@@ -538,5 +538,35 @@
     "cover": "https://kwimg3.kuwo.cn/star/albumcover/800/s4s98/72/2857644312.jpg",
     "quality": "OGG",
     "addedAt": "2026-12-19T14:51:03.697Z"
+  },
+  {
+    "id": "kuwo:MUSIC_217920613",
+    "source": "kuwo",
+    "kw": "女人是老虎",
+    "n": 4,
+    "br": 0,
+    "rid": "MUSIC_217920613",
+    "title": "女人是老虎 (新版)",
+    "artist": "小潘潘（潘柚彤）",
+    "album": "女人是老虎 (新版)",
+    "duration": 117,
+    "cover": "https://kwimg2.kuwo.cn/star/albumcover/800/46/18/2273446566.jpg",
+    "quality": "OGG",
+    "addedAt": "2026-12-21T08:50:14.673Z"
+  },
+  {
+    "id": "kuwo:MUSIC_485825058",
+    "source": "kuwo",
+    "kw": "小村庄月弯弯",
+    "n": 1,
+    "br": 0,
+    "rid": "MUSIC_485825058",
+    "title": "小村庄月弯弯",
+    "artist": "晚月moon",
+    "album": "小村庄月弯弯",
+    "duration": 173,
+    "cover": "https://kwimg3.kuwo.cn/star/albumcover/800/s4s55/12/3280266102.jpg",
+    "quality": "OGG",
+    "addedAt": "2026-12-21T09:05:26.015Z"
   }
 ]
