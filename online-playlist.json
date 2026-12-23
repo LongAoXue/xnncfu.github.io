@@ -568,5 +568,20 @@
     "cover": "https://kwimg3.kuwo.cn/star/albumcover/800/s4s55/12/3280266102.jpg",
     "quality": "OGG",
     "addedAt": "2026-12-21T09:05:26.015Z"
+  },
+  {
+    "id": "kuwo:MUSIC_234134215",
+    "source": "kuwo",
+    "kw": "迟来的爱",
+    "n": 1,
+    "br": 0,
+    "rid": "MUSIC_234134215",
+    "title": "迟来的爱 (新版)",
+    "artist": "金润吉",
+    "album": "迟来的爱（新版）",
+    "duration": 205,
+    "cover": "https://kwimg4.kuwo.cn/star/albumcover/800/s3s1/99/2949484784.png",
+    "quality": "OGG",
+    "addedAt": "2026-12-23T03:05:29.586Z"
   }
 ]
