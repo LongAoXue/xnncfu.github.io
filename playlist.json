@@ -119,5 +119,12 @@
     "artist": "东方红乐队",
     "src": "/api/audio/020-.-.mp3",
     "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "021",
+    "title": "玫瑰也曾温柔过",
+    "artist": "王娜",
+    "src": "/api/audio/021-%E7%8E%AB%E7%91%B0%E4%B9%9F%E6%9B%BE%E6%B8%A9%E6%9F%94%E8%BF%87-%E7%8E%8B%E5%A8%9C.flac",
+    "cover": "/images/covers/default.jpg"
   }
 ]
