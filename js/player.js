@@ -20,6 +20,12 @@ const ONLINE_REMOVED_KEY = 'music-online-removed'; // 本机从仓库歌单里�
 const LAST_TAB_KEY = 'music-last-tab';         // 上次停在哪个列表，下次打开还停那儿
 const HISTORY_KEY = 'music-history';           // 听过的歌（最近的在最前）
 const HISTORY_MAX = 120;                       // 最多记多少首
+const VOLUME_KEY = 'music-volume';              // 上次的音量
+const MUTED_KEY = 'music-muted';                // 上次是否静音
+const LAST_TRACK_KEY = 'music-last-track';      // 上次听的那首，刷新后接着显示
+
+// 系统媒体控制句柄（浏览器不支持时为 null）
+const mediaSession = navigator.mediaSession || null;
 
 const SOURCE_NAME = { kuwo: '酷我', netease: '网易', qq: 'QQ' };
 
@@ -71,6 +77,7 @@ const btnPlay = $('play-btn');
 const btnPrev = $('prev-btn');
 const btnNext = $('next-btn');
 const btnFav = $('fav-btn');
+const btnRetry = $('retry-btn');
 const btnDownload = $('download-btn');
 const muteBtn = $('mute-btn');
 
@@ -432,7 +439,8 @@ function listForTab(which) {
 }
 
 // 右栏播放列表
-function renderPlaylist() {  const list = listForTab(tab);
+function renderPlaylist() {
+  const list = listForTab(tab);
 
   const label = { local: '本地歌单', online: '在线歌单', fav: '我的收藏', history: '听过' }[tab];
   playlistInfo.textContent = label + ' · ' + list.length + ' 首';
@@ -1068,6 +1076,14 @@ function loadTrack(track, autoplay) {
   loadFailed = false;          // 换歌就清掉上一次的失败状态
   audio.src = streamUrl(track);
 
+  // 失败后出现的「重试」在这里先收起来，等真出错再显示
+  if (btnRetry) btnRetry.hidden = true;
+
+  // 记一下"上次显示的那首"，刷新后接着显示它，而不是每次都跳回第一首
+  try {
+    localStorage.setItem(LAST_TRACK_KEY, track.key);
+  } catch (e) {}
+
   trackTitle.textContent = track.title;
   trackArtist.textContent = track.artist;
 
@@ -1089,6 +1105,7 @@ function loadTrack(track, autoplay) {
   paintCover(track);
   loadLyric(track);
   paintFavBtn();
+  paintMediaSession(track);
   renderPlaylist();
   highlightCurrent();
 
@@ -1151,6 +1168,7 @@ function setPlaying(state) {
   document.body.classList.toggle('is-playing', state);
   document.body.classList.toggle('is-paused', !state);
   stageEl.classList.toggle('is-playing', state);
+  paintMediaSessionState();
 }
 
 function nextTrack(auto) {
@@ -1183,6 +1201,95 @@ function prevTrack() {
   if (!queue.length) return;
   qIndex = (qIndex - 1 + queue.length) % queue.length;
   loadTrack(queue[qIndex], isPlaying);
+}
+
+/* ---------- 9b. 系统媒体控制（MediaSession） ---------- */
+// 把当前歌报给系统：键盘上的媒体键、Windows 音量浮窗、手机锁屏都能看到歌名和封面，
+// 也能直接控制播放。浏览器不支持时整块静默跳过，不影响原有功能。
+// 放在顶层声明，避免别处的 setPlaying 抢在它初始化之前调用。
+function paintMediaSession(track) {
+  if (!mediaSession || typeof window.MediaMetadata === 'undefined') return;
+  try {
+    if (!track) {
+      mediaSession.metadata = null;
+      return;
+    }
+    const artwork = [];
+    if (track.cover) {
+      artwork.push({
+        src: new URL(track.cover, location.origin).href,
+        sizes: '512x512',
+        type: 'image/jpeg'
+      });
+    }
+    mediaSession.metadata = new MediaMetadata({
+      title: track.title || '未知歌曲',
+      artist: track.artist || '未知歌手',
+      album: track.album || (track.kind === 'online' ? track.sourceName : '本地歌单'),
+      artwork
+    });
+  } catch (e) {}
+}
+
+// 播放状态同步给系统（锁屏上的按钮会跟着变）
+function paintMediaSessionState() {
+  if (!mediaSession) return;
+  try {
+    mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+  } catch (e) {}
+}
+
+// 进度也报上去，系统浮窗/锁屏上的进度条才准；不用每次 timeupdate 都报
+let lastPosReport = 0;
+function paintMediaSessionPosition(force) {
+  if (!mediaSession || typeof mediaSession.setPositionState !== 'function') return;
+  const now = performance.now();
+  if (!force && now - lastPosReport < 500) return;
+  const dur = audio.duration;
+  if (!dur || !isFinite(dur) || dur <= 0) return;
+  try {
+    mediaSession.setPositionState({
+      duration: dur,
+      position: Math.min(Math.max(0, audio.currentTime), dur),
+      playbackRate: audio.playbackRate || 1
+    });
+    lastPosReport = now;
+  } catch (e) {}
+}
+
+// 媒体键接线：播放/暂停、上一首/下一首、前后 10 秒、拖到指定位置
+function bindMediaSession() {
+  if (!mediaSession || typeof mediaSession.setActionHandler !== 'function') return;
+
+  const seekBy = (step) => {
+    const dur = audio.duration;
+    const target = audio.currentTime + step;
+    audio.currentTime = dur ? Math.min(Math.max(0, target), dur) : Math.max(0, target);
+    paintProgress();
+  };
+
+  const handlers = {
+    play: () => play(),
+    pause: () => pause(),
+    previoustrack: () => prevTrack(),
+    nexttrack: () => nextTrack(false),
+    seekbackward: (d) => seekBy(-((d && d.seekOffset) || 10)),
+    seekforward: (d) => seekBy((d && d.seekOffset) || 10),
+    seekto: (d) => {
+      if (d && typeof d.seekTime === 'number') {
+        audio.currentTime = d.seekTime;
+        paintProgress();
+      }
+    }
+  };
+
+  Object.keys(handlers).forEach((name) => {
+    try {
+      mediaSession.setActionHandler(name, handlers[name]);
+    } catch (e) {
+      // 某些动作浏览器不支持，跳过即可
+    }
+  });
 }
 
 /* ---------- 10. 收藏 ---------- */
@@ -1221,6 +1328,7 @@ function paintProgress() {
   progressBar.style.transform = 'scaleX(' + ratio + ')';
   progressHandle.style.left = (ratio * 100) + '%';
   curTime.textContent = fmtTime(audio.currentTime);
+  paintMediaSessionPosition(false);
 }
 
 function seekTo(clientX) {
@@ -1254,6 +1362,10 @@ progressWrap.addEventListener('pointercancel', () => { seeking = false; });
 volume.addEventListener('input', () => {
   audio.volume = Number(volume.value);
   audio.muted = audio.volume === 0;
+  try {
+    localStorage.setItem(VOLUME_KEY, String(audio.volume));
+    localStorage.setItem(MUTED_KEY, audio.muted ? '1' : '0');
+  } catch (e) {}
   paintMute();
 });
 
@@ -1261,11 +1373,17 @@ function paintMute() {
   muteBtn.textContent = audio.muted || audio.volume === 0 ? '🔇' : '🔊';
 }
 
-muteBtn.addEventListener('click', () => {
+// 按钮和快捷键 M 共用，顺便把状态记住，刷新后还是静音
+function toggleMute() {
   audio.muted = !audio.muted;
+  try {
+    localStorage.setItem(MUTED_KEY, audio.muted ? '1' : '0');
+  } catch (e) {}
   paintMute();
   toast(audio.muted ? '已静音' : '已取消静音');
-});
+}
+
+muteBtn.addEventListener('click', toggleMute);
 
 /* ---------- 12. 频谱可视化 ---------- */
 let audioCtx = null;
@@ -1817,6 +1935,16 @@ btnNext.addEventListener('click', () => nextTrack(false));
 btnPrev.addEventListener('click', prevTrack);
 btnFav.addEventListener('click', () => toggleFav());
 
+// 重试：把当前这首重新挂上重新加载（歌单文件改好后不用刷新整页）
+if (btnRetry) {
+  btnRetry.addEventListener('click', () => {
+    if (!current) return;
+    btnRetry.hidden = true;
+    toast('重新加载：' + current.title);
+    loadTrack(current, true);
+  });
+}
+
 btnDownload.addEventListener('click', () => {
   if (!current) {
     toast('先选一首歌');
@@ -1838,6 +1966,7 @@ btnDownload.addEventListener('click', () => {
 // 音频事件
 audio.addEventListener('loadedmetadata', () => {
   durTime.textContent = fmtTime(audio.duration);
+  paintMediaSessionPosition(true);
 });
 
 audio.addEventListener('timeupdate', paintProgress);
@@ -1869,6 +1998,8 @@ audio.addEventListener('error', async () => {
   }
 
   trackStatePill.textContent = '加载失败';
+  // 给一个看得见的出路：点 ↻ 重来一次，不用回列表里再找一遍
+  if (btnRetry) btnRetry.hidden = false;
 
   let msg = '这首歌暂时放不出来，换下一首试试';
 
@@ -1998,8 +2129,7 @@ document.addEventListener('keydown', (e) => {
       break;
     case 'm':
     case 'M':
-      audio.muted = !audio.muted;
-      paintMute();
+      toggleMute();
       break;
     case '/':
       e.preventDefault();
@@ -2066,9 +2196,20 @@ function boot() {
   sizeVizCanvas();
   drawViz();
 
-  audio.volume = Number(volume.value);
+  // 音量、静音状态记住，别每次打开都跳回 80%
+  try {
+    const savedVol = Number(localStorage.getItem(VOLUME_KEY));
+    if (isFinite(savedVol) && savedVol >= 0 && savedVol <= 1 && localStorage.getItem(VOLUME_KEY) !== null) {
+      volume.value = String(savedVol);
+    }
+    audio.volume = Number(volume.value);
+    audio.muted = localStorage.getItem(MUTED_KEY) === '1';
+  } catch (e) {
+    audio.volume = Number(volume.value);
+  }
   paintMute();
   setPlaying(false);
+  bindMediaSession();
 
   loadFavs();
   loadHistory();
@@ -2090,16 +2231,24 @@ function boot() {
       paintSearchPanel();
       showLoadErrorTip();
 
-      if (LOCAL.length) {
-        // 只预加载第一首，不自动播放
-        queue = LOCAL.slice();
-        qIndex = 0;
-        loadTrack(LOCAL[0], false);
-        trackStatePill.textContent = '待播放';
-      } else if (ONLINE.length) {
-        queue = ONLINE.slice();
-        qIndex = 0;
-        loadTrack(ONLINE[0], false);
+      // 刷新后接着显示上次听的那首（只加载不自动播，浏览器本来也不允许自动出声）。
+      // 找不到（歌被删了）就退回第一首，行为跟原来一致。
+      let lastKey = '';
+      try {
+        lastKey = localStorage.getItem(LAST_TRACK_KEY) || '';
+      } catch (e) {}
+
+      const pool = LOCAL.concat(ONLINE);
+      const lastTrack = lastKey ? pool.find((t) => t.key === lastKey) : null;
+      const startList = lastTrack
+        ? (lastTrack.kind === 'local' ? LOCAL : ONLINE)
+        : (LOCAL.length ? LOCAL : ONLINE);
+
+      if (startList.length) {
+        queue = startList.slice();
+        qIndex = Math.max(0, lastTrack ? queue.findIndex((t) => t.key === lastTrack.key) : 0);
+        loadTrack(queue[qIndex], false);
+        trackStatePill.textContent = lastTrack ? '上次听到这里' : '待播放';
       } else {
         trackTitle.textContent = '歌单是空的';
         trackArtist.textContent = '往 playlist.json 加本地歌，或在左边搜在线歌';

@@ -3,8 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#0a0d17">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0d17'/%3E%3Ctext x='16' y='23' font-size='19' text-anchor='middle' fill='%23f5c84c'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
 <title>音乐站 · 我的音乐角落</title>
-<link rel="stylesheet" href="/css/player.css?v=20261229a">
+<link rel="stylesheet" href="/css/player.css?v=20261229b">
 </head>
 <body class="is-paused">
 
@@ -105,6 +107,7 @@
             </div>
 
             <div class="player-actions">
+              <button id="retry-btn" class="btn btn-secondary btn-icon ripple-target" title="重新加载这首歌" hidden>↻</button>
               <button id="fav-btn" class="btn btn-secondary btn-icon ripple-target" title="收藏 (F)">♡</button>
               <button id="download-btn" class="btn btn-secondary btn-icon ripple-target" title="下载当前歌曲">⬇</button>
             </div>
@@ -237,7 +240,7 @@
         <div class="shortcut-key"><kbd>Esc</kbd></div>
       </div>
     </div>
-    <p class="modal-desc" style="margin-top:10px;">提示：收藏会记录在本机浏览器里，换设备不会同步。</p>
+    <p class="modal-desc" style="margin-top:10px;">提示：收藏和在线歌单可以一键提交进仓库，换设备也能同步；「听过」只记在这台电脑的浏览器里。</p>
   </div>
 </div>
 
@@ -266,7 +269,7 @@
 
 <audio id="audio" preload="metadata"></audio>
 
-<script src="/js/player.js?v=20261229a"></script>
+<script src="/js/player.js?v=20261229b"></script>
 
 </body>
 </html>

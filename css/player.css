@@ -739,6 +739,26 @@ body.is-playing .cover-wrapper {
   gap: 6px;
 }
 
+/* 播放失败后出现的「重试」按钮：hidden 得压住 .btn 的 display，否则藏不住 */
+.player-actions [hidden] {
+  display: none;
+}
+
+#retry-btn {
+  color: var(--accent);
+  border-color: rgba(255, 214, 130, 0.45);
+  animation: retry-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes retry-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 200, 110, 0); }
+  50% { box-shadow: 0 0 10px 1px rgba(255, 200, 110, 0.35); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #retry-btn { animation: none; }
+}
+
 /* 进度条 */
 .player-controls {
   position: relative;
