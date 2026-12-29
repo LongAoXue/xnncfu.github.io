@@ -187,7 +187,7 @@ async function tryNetease(title, artist, word) {
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
-  if (!songs.length) return null;
+  if (!songs.length) return { note: '网易搜到 0 条' };
 
   const ranked = songs
     .map((s, i) => {
@@ -198,7 +198,9 @@ async function tryNetease(title, artist, word) {
 
   // 搜索接口对不存在的词也会塞热门曲，标题对不上（< 5）一律不收
   const usable = ranked.filter((c) => c.score >= 5);
-  if (!usable.length) return null;
+  if (!usable.length) {
+    return { note: '网易候选 ' + songs.length + ' 条，最高分 ' + (ranked[0] ? ranked[0].score : 0) + '（' + ranked[0].s.name + '）' };
+  }
 
   for (const cand of usable.slice(0, 3)) {
     try {
@@ -214,7 +216,7 @@ async function tryNetease(title, artist, word) {
       // 单个候选失败就试下一个
     }
   }
-  return null;
+  return { note: '网易歌词为空或行数太少' };
 }
 
 /* ---------- 入口 ---------- */
@@ -242,19 +244,23 @@ export async function onRequestGet({ request }) {
   // 2) 网易云：中文曲库更全，但会按 IP 限流，失败就跳过
   if (title || word) {
     try {
-      const hit = await tryNetease(title, artist, word);
-      if (hit && hit.lines) return json({ ok: true, ...hit });
-      if (hit && hit.error) notes.push('网易：' + hit.error);
+      const r = await tryNetease(title, artist, word);
+      if (r && r.lines) return json({ ok: true, ...r });
+      if (r && r.error) notes.push('网易：' + r.error);
+      else if (r && r.note) notes.push(r.note);
     } catch (err) {
       notes.push('网易失败：' + String((err && err.message) || err));
     }
   }
 
-  return json({
+  const body = {
     ok: true,
     lines: [],
     reason: notes.length ? notes.join('；') : '没有匹配到这首歌的滚动歌词'
-  });
+  };
+  // ?debug=1 时把两边的失败原因带出来，方便排查"为什么这首没词"
+  if (url.searchParams.get('debug') === '1') body.debug = { notes, title, artist, word };
+  return json(body);
 }
 
 export async function onRequest() {
