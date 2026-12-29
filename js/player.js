@@ -1740,7 +1740,43 @@ function drawStageSky() {
 let lyricLines = [];
 let lyricIndex = -1;
 let lyricToken = 0;
-const lyricCache = new Map();
+const lyricCache = new Map();          // 本页内缓存（切歌来回不用再问服务器）
+
+// 歌词落盘缓存：同一首歌只问一次网上，切设备/刷新也不用反复请求
+const LYRIC_STORE_KEY = 'music-lyric-v1';
+const LYRIC_TTL = 30 * 24 * 3600 * 1000;   // 30 天
+const LYRIC_STORE_MAX = 80;                // 最多留多少首
+
+function loadLyricStore() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LYRIC_STORE_KEY) || '{}');
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function readLyricFromStore(key) {
+  const rec = loadLyricStore()[key];
+  if (!rec || !Array.isArray(rec.lines) || !rec.lines.length) return null;
+  if (Date.now() - Number(rec.at || 0) > LYRIC_TTL) return null;
+  return rec.lines;
+}
+
+function saveLyricToStore(key, lines) {
+  if (!Array.isArray(lines) || lines.length < 3) return;
+  try {
+    const store = loadLyricStore();
+    store[key] = { at: Date.now(), lines };
+    Object.keys(store)
+      .sort((a, b) => Number(store[b].at || 0) - Number(store[a].at || 0))
+      .slice(LYRIC_STORE_MAX)
+      .forEach((k) => { delete store[k]; });
+    localStorage.setItem(LYRIC_STORE_KEY, JSON.stringify(store));
+  } catch (e) {
+    // 配额满了就放弃落盘，内存缓存照旧可用
+  }
+}
 
 function resetLyric() {
   lyricLines = [];
@@ -1785,12 +1821,21 @@ async function loadLyric(track) {
     return;
   }
 
-  const key = (track.title || '') + '|' + (track.artist || '');
+  // 用曲目的稳定 key（含本地/在线区分），比"标题|歌手"更不容易撞车
+  const key = track.key || ((track.title || '') + '|' + (track.artist || ''));
   const token = ++lyricToken;
   resetLyric();
 
   if (lyricCache.has(key)) {
     applyLyric(lyricCache.get(key), token);
+    return;
+  }
+
+  // 落盘缓存命中就不用再麻烦服务器
+  const stored = readLyricFromStore(key);
+  if (stored) {
+    lyricCache.set(key, stored);
+    applyLyric(stored, token);
     return;
   }
 
@@ -1802,6 +1847,7 @@ async function loadLyric(track) {
     const data = await res.json();
     const lines = (data && Array.isArray(data.lines)) ? data.lines : [];
     lyricCache.set(key, lines);
+    if (lines.length) saveLyricToStore(key, lines);
     applyLyric(lines, token);
   } catch (err) {
     lyricCache.set(key, []);
