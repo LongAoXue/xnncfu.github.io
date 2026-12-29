@@ -1,0 +1,369 @@
+// tools/add-song.mjs
+// 一条命令加歌：读音频标签 → 传 GitHub Release（纯 ASCII 名）→ 追加 playlist.json
+//              → 顺带把同名 .lrc 放进 lyrics/<编号>.lrc → 自检 → 提交推送
+//
+// 用法：
+//   node tools/add-song.mjs "E:\音乐\玫瑰也曾温柔过.flac"
+//   node tools/add-song.mjs "D:\歌\晴天.mp3" --title "晴天" --artist "周杰伦" --lrc "D:\歌\晴天.lrc"
+//
+// 选项：
+//   --title  xxx      歌名（默认读音频标签，读不到用文件名）
+//   --artist xxx      歌手
+//   --lrc    <文件>    指定歌词文件；不填则自动找音频同目录同名 .lrc
+//   --id     022      指定编号（默认取歌单里最大的 +1）
+//   --cover  <路径>    封面图（默认 /images/covers/default.jpg）
+//   --token  xxx      GitHub token（也可用 GITHUB_TOKEN 环境变量，或 %USERPROFILE%\.music-gh-token 文件）
+//   --no-push         只改本地文件，不提交
+//   --dry             只打印计划，不写文件、不上传
+//
+// 关键约定（踩过的坑）：
+//   中文文件名在上传到 Release 时会被清洗成 ".-."（021-玫瑰也曾温柔过-王娜.flac → 021-.-.flac），
+//   所以资产名一律用「编号.ext」，中文只写进 playlist.json 的 title/artist，网页显示与文件名解耦。
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const PLAYLIST = path.join(ROOT, 'playlist.json');
+const LYRIC_DIR = path.join(ROOT, 'lyrics');
+
+const GH = { owner: 'LongAoXue', repo: 'xnncfu.github.io', tag: 'music-v1', branch: 'main' };
+const GIT = fs.existsSync('C:\\Program Files\\Git\\cmd\\git.exe') ? 'C:\\Program Files\\Git\\cmd\\git.exe' : 'git';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ---------- 参数 ---------- */
+
+function parseArgs(argv) {
+  const out = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) { out._.push(a); continue; }
+    const key = a.slice(2);
+    if (key === 'dry' || key === 'no-push' || key === 'replace') { out[key] = true; continue; }
+    out[key] = argv[++i];
+  }
+  return out;
+}
+
+function die(msg) {
+  console.error('\n✗ ' + msg);
+  process.exit(1);
+}
+
+/* ---------- 读音频标签（不依赖 ffmpeg） ---------- */
+
+// FLAC：fLaC + metadata blocks，type 4 是 Vorbis comment（KEY=VALUE）
+function parseFlac(buf) {
+  if (buf.toString('ascii', 0, 4) !== 'fLaC') return null;
+  const out = {};
+  let off = 4;
+
+  while (off + 4 <= buf.length) {
+    const header = buf[off];
+    const isLast = (header & 0x80) !== 0;
+    const type = header & 0x7f;
+    const len = buf.readUIntBE(off + 1, 3);
+    const start = off + 4;
+    const end = Math.min(start + len, buf.length);
+
+    if (type === 4 && start + 8 <= end) {
+      let p = start;
+      const vlen = buf.readUInt32LE(p);
+      p += 4 + vlen;
+      if (p + 4 <= end) {
+        const count = buf.readUInt32LE(p);
+        p += 4;
+        for (let i = 0; i < count && p + 4 <= end; i++) {
+          const clen = buf.readUInt32LE(p);
+          p += 4;
+          if (p + clen > end) break;
+          const str = buf.toString('utf8', p, p + clen);
+          p += clen;
+          const eq = str.indexOf('=');
+          if (eq <= 0) continue;
+          const key = str.slice(0, eq).toUpperCase();
+          const val = str.slice(eq + 1).trim();
+          if (key === 'TITLE' && !out.title) out.title = val;
+          else if (key === 'ARTIST' && !out.artist) out.artist = val;
+          else if (key === 'ALBUM' && !out.album) out.album = val;
+        }
+      }
+    }
+
+    off = start + len;
+    if (isLast) break;
+  }
+  return out;
+}
+
+// MP3：ID3v2 帧 TIT2 / TPE1 / TALB
+function parseId3(buf) {
+  if (buf.length < 10 || buf.toString('ascii', 0, 3) !== 'ID3') return null;
+  const ver = buf[3];
+  const size = ((buf[6] & 0x7f) << 21) | ((buf[7] & 0x7f) << 14) | ((buf[8] & 0x7f) << 7) | (buf[9] & 0x7f);
+  const end = Math.min(10 + size, buf.length);
+
+  const out = {};
+  let p = 10;
+
+  const decodeText = (body) => {
+    const enc = body[0];
+    let s = '';
+    if (enc === 0) s = body.toString('latin1', 1);
+    else if (enc === 1) {
+      // UTF-16 带 BOM：跳过 BOM 再按 utf16le 解
+      const hasBom = body[1] === 0xff && body[2] === 0xfe;
+      s = body.toString('utf16le', hasBom ? 3 : 1);
+    } else if (enc === 2) s = body.toString('utf16be', 1);
+    else s = body.toString('utf8', 1);
+    return s.replace(/\u0000+$/g, '').replace(/\uFFFE|\uFEFF/g, '').trim();
+  };
+
+  while (p + 10 <= end) {
+    const id = buf.toString('ascii', p, p + 4);
+    if (!/^[A-Z0-9]{4}$/.test(id)) break;
+
+    const fsize = ver === 4
+      ? ((buf[p + 4] & 0x7f) << 21) | ((buf[p + 5] & 0x7f) << 14) | ((buf[p + 6] & 0x7f) << 7) | (buf[p + 7] & 0x7f)
+      : buf.readUInt32BE(p + 4);
+
+    const start = p + 10;
+    if (fsize <= 0 || start + fsize > end) break;
+    const body = buf.subarray(start, start + fsize);
+
+    if (id === 'TIT2') out.title = out.title || decodeText(body);
+    else if (id === 'TPE1') out.artist = out.artist || decodeText(body);
+    else if (id === 'TALB') out.album = out.album || decodeText(body);
+
+    p = start + fsize;
+  }
+  return out;
+}
+
+function readTags(file) {
+  const buf = fs.readFileSync(file);
+  try {
+    return parseFlac(buf) || parseId3(buf) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+// 文件名兜底："歌手 - 歌名.flac" / "歌名.flac"
+function guessFromName(file) {
+  const base = path.basename(file, path.extname(file)).replace(/^\d+[-._\s]*/, '');
+  const m = base.split(/\s+-\s+/);
+  if (m.length >= 2) return { artist: m[0].trim(), title: m.slice(1).join(' - ').trim() };
+  return { title: base.trim(), artist: '' };
+}
+
+/* ---------- GitHub ---------- */
+
+function readToken(arg) {
+  if (arg) return arg;
+  if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
+  const f = path.join(process.env.USERPROFILE || process.env.HOME || '', '.music-gh-token');
+  try {
+    const t = fs.readFileSync(f, 'utf8').trim();
+    if (t) return t;
+  } catch (e) {}
+  return '';
+}
+
+async function ghJson(url, opts, token) {
+  const res = await fetch(url, {
+    ...opts,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'xnncfu-add-song',
+      ...(opts && opts.headers ? opts.headers : {})
+    },
+    signal: AbortSignal.timeout(120000)
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error('GitHub ' + res.status + '：' + text.slice(0, 200));
+  return text ? JSON.parse(text) : null;
+}
+
+async function ensureRelease(token) {
+  try {
+    return await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/tags/${GH.tag}`, {}, token);
+  } catch (e) {
+    // 没有就先建一个
+    return await ghJson(
+      `https://api.github.com/repos/${GH.owner}/${GH.repo}/releases`,
+      { method: 'POST', body: JSON.stringify({ tag_name: GH.tag, name: GH.tag, target_commitish: GH.branch }) },
+      token
+    );
+  }
+}
+
+const MIME = {
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', flac: 'audio/flac',
+  wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', aac: 'audio/aac'
+};
+
+async function uploadAsset(token, releaseId, name, file) {
+  const buf = fs.readFileSync(file);
+
+  // 同名资产先删掉，避免 GitHub 报 already_exists
+  const assets = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${releaseId}/assets`, {}, token);
+  for (const a of assets || []) {
+    if (a.name === name) {
+      console.log('· 删除同名旧资产 ' + name);
+      await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/assets/${a.id}`, { method: 'DELETE' }, token);
+    }
+  }
+
+  const ext = path.extname(file).slice(1).toLowerCase();
+  const res = await fetch(
+    `https://uploads.github.com/repos/${GH.owner}/${GH.repo}/releases/${releaseId}/assets?name=${encodeURIComponent(name)}`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': MIME[ext] || 'application/octet-stream',
+        'Content-Length': String(buf.length),
+        'User-Agent': 'xnncfu-add-song'
+      },
+      body: buf,
+      signal: AbortSignal.timeout(300000)
+    }
+  );
+
+  const text = await res.text();
+  if (!res.ok) throw new Error('上传失败 ' + res.status + '：' + text.slice(0, 300));
+  return JSON.parse(text);
+}
+
+/* ---------- 歌词 ---------- */
+
+function pickLrcFile(audioFile, given) {
+  if (given) return fs.existsSync(given) ? given : null;
+  const guess = path.join(path.dirname(audioFile), path.basename(audioFile, path.extname(audioFile)) + '.lrc');
+  return fs.existsSync(guess) ? guess : null;
+}
+
+// 只收带时间轴的 lrc；纯文本歌词贴上去不会滚动，宁可先不收
+function checkLrc(file) {
+  const text = fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
+  const lines = text.split(/\r?\n/).filter((l) => /\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\]/.test(l));
+  return { ok: lines.length >= 3, count: lines.length, text };
+}
+
+/* ---------- 主流程 ---------- */
+
+const args = parseArgs(process.argv.slice(2));
+const audio = args._[0];
+if (!audio) die('用法：node tools/add-song.mjs <音频文件> [--title 歌名] [--artist 歌手] [--lrc 文件] [--dry]');
+if (!fs.existsSync(audio)) die('找不到文件：' + audio);
+
+const playlist = JSON.parse(fs.readFileSync(PLAYLIST, 'utf8'));
+const maxId = playlist.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
+const id = String(args.id || String(maxId + 1).padStart(3, '0')).padStart(3, '0');
+
+if (playlist.some((it) => String(it.id) === id) && !args.replace) {
+  die('歌单里已经有编号 ' + id + ' 了；换一个 --id，或确认要覆盖再加 --replace');
+}
+
+const tags = readTags(audio);
+const guess = guessFromName(audio);
+const title = (args.title || tags.title || guess.title || '').trim();
+const artist = (args.artist || tags.artist || guess.artist || '').trim();
+if (!title) die('读不出歌名，请加 --title "歌名"');
+
+const ext = path.extname(audio).slice(1).toLowerCase();
+const assetName = id + '.' + ext;               // 纯 ASCII，绕开中文被清洗的坑
+const src = '/api/audio/' + assetName;
+const cover = args.cover || '/images/covers/default.jpg';
+
+const lrcFile = pickLrcFile(audio, args.lrc);
+let lrc = null;
+if (lrcFile) {
+  lrc = checkLrc(lrcFile);
+  if (!lrc.ok) console.log('! 歌词文件有 ' + lrc.count + ' 行带时间轴，不足 3 行，先不收录：' + lrcFile);
+}
+
+console.log('\n=== 加歌计划 ===');
+console.log('编号     ' + id);
+console.log('歌名     ' + title);
+console.log('歌手     ' + artist);
+console.log('音频     ' + audio + '  (' + (fs.statSync(audio).size / 1048576).toFixed(1) + ' MB)');
+console.log('资产名   ' + assetName + '   →  ' + src);
+console.log('歌词     ' + (lrc && lrc.ok ? 'lyrics/' + id + '.lrc（' + lrc.count + ' 行）' : '无'));
+console.log('封面     ' + cover);
+
+if (args.dry) {
+  console.log('\n（--dry：到此为止，什么都没写、没传）\n');
+  process.exit(0);
+}
+
+const token = readToken(args.token);
+if (!token) {
+  die('没有 GitHub token：加 --token xxx，或设环境变量 GITHUB_TOKEN，或把 token 存到 %USERPROFILE%\\.music-gh-token');
+}
+
+// 1) 上传音频
+console.log('\n· 上传音频到 Release ' + GH.tag + ' …');
+const release = await ensureRelease(token);
+const asset = await uploadAsset(token, release.id, assetName, audio);
+console.log('  完成：' + asset.name + ' / ' + asset.size + ' 字节');
+
+// 2) 自检：Release 里真的有这个资产，且大小一致
+const after = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets`, {}, token);
+const found = (after || []).find((a) => a.name === assetName);
+if (!found) die('自检失败：Release 里找不到 ' + assetName + '，歌单先别写');
+if (found.size !== fs.statSync(audio).size) die('自检失败：大小不一致（' + found.size + ' vs ' + fs.statSync(audio).size + '）');
+console.log('· 自检通过：' + assetName + ' 已在 Release 里，大小一致');
+
+// 3) 写歌单
+playlist.push({ id, title, artist, src, cover });
+fs.writeFileSync(PLAYLIST, JSON.stringify(playlist, null, 2) + '\n', 'utf8');
+console.log('· playlist.json 已追加第 ' + playlist.length + ' 首');
+
+// 4) 写歌词
+if (lrc && lrc.ok) {
+  fs.mkdirSync(LYRIC_DIR, { recursive: true });
+  fs.writeFileSync(path.join(LYRIC_DIR, id + '.lrc'), lrc.text, 'utf8');
+  console.log('· lyrics/' + id + '.lrc 已写入');
+}
+
+// 5) 提交推送
+if (args['no-push']) {
+  console.log('\n（--no-push：文件已改好，记得自己 git add / commit / push）\n');
+  process.exit(0);
+}
+
+function git(args2, opts = {}) {
+  return execFileSync(GIT, args2, { cwd: ROOT, encoding: 'utf8', ...opts });
+}
+
+try {
+  const toAdd = ['playlist.json'];
+  if (fs.existsSync(LYRIC_DIR)) toAdd.push('lyrics');
+  git(['add'].concat(toAdd));
+  git(['commit', '-m', '加歌：' + id + ' ' + title + ' - ' + artist]);
+  console.log('· 已提交');
+
+  let pushed = false;
+  for (let i = 0; i < 4 && !pushed; i++) {
+    try {
+      const out = git(['push'], { stdio: 'pipe' });
+      pushed = true;
+    } catch (e) {
+      console.log('  推送第 ' + (i + 1) + ' 次失败，重试…');
+      await sleep(4000);
+    }
+  }
+  if (pushed) console.log('· 已推送，约 1 分钟后线上生效');
+  else console.log('! 推送多次失败，请手动 git push（文件已提交到本地）');
+} catch (e) {
+  die('git 操作失败：' + String(e.message || e).slice(0, 300));
+}
+
+console.log('\n✓ 好了。打开 /music 按 Ctrl+Shift+R 就能看到《' + title + '》\n');

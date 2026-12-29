@@ -122,6 +122,7 @@ let loadFailed = false;    // 当前这首是否加载失败（避免被"待播�
 function toLocalTrack(song, i) {
   return {
     kind: 'local',
+    id: song.id || '',                    // 歌单里的编号，用来找同名本地歌词（lyrics/021.lrc）
     key: 'local|' + (song.title || i),
     title: song.title || '未知歌曲',
     artist: song.artist || '未知歌手',
@@ -1840,9 +1841,11 @@ async function loadLyric(track) {
   }
 
   try {
-    const url =
+    let url =
       '/api/lyric?title=' + encodeURIComponent(track.title || '') +
       '&artist=' + encodeURIComponent(track.artist || '');
+    // 带上曲目编号，服务端会先试仓库里的 lyrics/<编号>.lrc（自己补的词优先）
+    if (track.id) url += '&id=' + encodeURIComponent(track.id);
     const res = await fetch(url, { credentials: 'same-origin' });
     const data = await res.json();
     const lines = (data && Array.isArray(data.lines)) ? data.lines : [];

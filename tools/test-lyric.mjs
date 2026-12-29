@@ -55,5 +55,35 @@ ok('查不到时给 reason', typeof b4.reason === 'string' && b4.reason.length >
 let r5 = await onRequestGet(req(''));
 ok('缺参数返回 400', r5.status === 400, { status: r5.status });
 
+// 6. 本地歌词优先：仓库里有 lyrics/<id>.lrc 就直接用，不去网上搜
+const fakeEnv = {
+  ASSETS: {
+    async fetch(input) {
+      const u = new URL(input.url || String(input));
+      if (u.pathname === '/lyrics/004.lrc') {
+        return new Response('[00:01.00]本地第一句\n[00:05.00]本地第二句\n[00:09.00]本地第三句\n', { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    }
+  }
+};
+let b6 = await (
+  await onRequestGet({
+    request: new Request('https://x.test/api/lyric?title=' + encodeURIComponent('海阔天空') + '&artist=BEYOND&id=004'),
+    env: fakeEnv
+  })
+).json();
+ok('lyrics/004.lrc 优先于网络', b6.source === 'local' && b6.lines.length === 3, b6);
+ok('本地歌词也是升序带时间轴', b6.lines.every((l, i) => typeof l.t === 'number' && (i === 0 || l.t >= b6.lines[i - 1].t)));
+
+// 7. 目录穿越的 id 必须被拦掉，别让人读到仓库里的别的文件
+let b7 = await (
+  await onRequestGet({
+    request: new Request('https://x.test/api/lyric?id=' + encodeURIComponent('../_headers')),
+    env: fakeEnv
+  })
+).json();
+ok('非法 id 不会读到文件', b7.source !== 'local', b7);
+
 console.log('\n结果：' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail ? 1 : 0);

@@ -108,6 +108,26 @@ function parseLrc(raw) {
   return out.sort((a, b) => a.t - b.t);
 }
 
+/* ---------- 源 0：仓库里的本地歌词文件 ---------- */
+
+// 约定：仓库 lyrics/<曲目编号>.lrc，例如 lyrics/021.lrc。
+// 自己补的词永远优先于网上搜的：网上找不到的新歌、小众歌，靠这一条才有着落。
+async function readLocalLyric(env, id, origin) {
+  if (!env || !env.ASSETS || !id) return null;
+  if (!/^[A-Za-z0-9._-]{1,40}$/.test(id)) return null;   // 防目录穿越
+
+  try {
+    const res = await env.ASSETS.fetch(new Request(new URL('/lyrics/' + id + '.lrc', origin)));
+    if (!res.ok) return null;
+    const text = await res.text();
+    const lines = parseLrc(text);
+    if (lines.length < 3) return null;
+    return { lines, matched: { title: '', artist: '' }, source: 'local' };
+  } catch (e) {
+    return null;
+  }
+}
+
 /* ---------- 源 1：LRCLIB ---------- */
 
 async function lrclibSearch(query) {
@@ -221,17 +241,31 @@ async function tryNetease(title, artist, word) {
 
 /* ---------- 入口 ---------- */
 
-export async function onRequestGet({ request }) {
+export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const title = (url.searchParams.get('title') || '').trim();
   const artist = (url.searchParams.get('artist') || '').trim();
   const wordParam = (url.searchParams.get('word') || '').trim();
+  const idParam = (url.searchParams.get('id') || '').trim();
 
   const word = wordParam || [title, artist].filter(Boolean).join(' ');
-  if (!word) return json({ ok: false, error: '缺少参数 title/artist 或 word' }, 400);
+  if (!word && !idParam) return json({ ok: false, error: '缺少参数 title/artist、word 或 id' }, 400);
   if (word.length > 80) return json({ ok: false, error: '参数太长' }, 400);
 
   const notes = [];
+
+  // 0) 仓库里的 lyrics/<编号>.lrc —— 自己补的，最优先
+  const local = await readLocalLyric(env, idParam, url.origin);
+  if (local) return json({ ok: true, ...local });
+
+  // 只给了编号又没有本地文件，就没有词可搜了
+  if (!word) {
+    return json({
+      ok: true,
+      lines: [],
+      reason: '这首还没有本地歌词（lyrics/' + idParam + '.lrc），也没给歌名可以上网搜'
+    });
+  }
 
   // 1) LRCLIB：稳、免 key，英文歌和经典中文歌命中率高
   try {
