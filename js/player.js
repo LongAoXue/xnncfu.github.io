@@ -1883,6 +1883,19 @@ audio.addEventListener('error', async () => {
     } catch (e) {}
   }
 
+  // 本地歌失败时先问一句“文件在不在”，好用的话术比一句“播放失败”省事得多
+  if (current && current.kind !== 'online') {
+    try {
+      const r = await fetch(streamUrl(current), { headers: { Range: 'bytes=0-0' } });
+      if (r.status === 404) {
+        const fname = decodeURIComponent(String(streamUrl(current)).split('/').pop() || '');
+        msg = '仓库里没有这个音频文件：' + fname + '（检查文件名是否和 Release 里的一致）';
+      } else if (r.status === 401 || r.status === 403) {
+        msg = '访问凭证失效了，刷新页面重新验证一下';
+      }
+    } catch (e) {}
+  }
+
   toast(msg);
 
   // 上面等接口回读要几百毫秒，期间别处可能又把标签刷回“待播放”，这里最后再定一次
