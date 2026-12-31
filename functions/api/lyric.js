@@ -123,6 +123,8 @@ function parseLrc(raw) {
       }
       const text = line.slice(lastEnd).trim();
       if (!text || META_LINE_RE.test(text)) return;
+      // 酷狗/网易的 lrc 开头常带「【版权所有…】」「未经许可请勿翻唱」和「歌名-歌手」表头
+      if (/^【.*】$/.test(text) || /版权|未经许可|请勿翻唱/.test(text)) return;
       stamps.forEach((t) => out.push({ t, text }));
     });
 
@@ -248,7 +250,16 @@ async function tryKugou(title, artist, word) {
         { 'User-Agent': BROWSER_UA }
       );
       if (!dl || !dl.content) continue;
-      const lines = parseLrc(b64ToText(dl.content));
+      let lines = parseLrc(b64ToText(dl.content));
+      // 酷狗有些词把「歌名-歌手」也带上时间轴放在第一行，这种表头别滚进歌词层
+      const tNorm = normalize(title || word);
+      const aNorm = normalize(artist);
+      if (tNorm && aNorm) {
+        lines = lines.filter((l) => {
+          const n = normalize(l.text);
+          return !(n.includes(tNorm) && n.includes(aNorm));
+        });
+      }
       if (lines.length >= 5) {
         return {
           lines,

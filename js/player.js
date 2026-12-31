@@ -1755,7 +1755,7 @@ let lyricToken = 0;
 const lyricCache = new Map();          // 本页内缓存（切歌来回不用再问服务器）
 
 // 歌词落盘缓存：同一首歌只问一次网上，切设备/刷新也不用反复请求
-const LYRIC_STORE_KEY = 'music-lyric-v2';        // v1 期间线上词源挂过，旧缓存不可信，升版重来
+const LYRIC_STORE_KEY = 'music-lyric-v3';        // v1 期间线上词源挂过，旧缓存不可信，升版重来
 const LYRIC_TTL = 30 * 24 * 3600 * 1000;   // 30 天
 const LYRIC_STORE_MAX = 80;                // 最多留多少首
 
