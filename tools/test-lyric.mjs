@@ -46,9 +46,17 @@ ok('相思有歌词', b2.ok === true && (b2.lines || []).length > 5, { n: b2.lin
 let b3 = await lyric('That Girl', 'Olly Murs');
 ok('That Girl 有歌词', b3.ok === true && (b3.lines || []).length > 5, { n: b3.lines && b3.lines.length, reason: b3.reason });
 
+// 3.5 中文网络热歌（LRCLIB 没有，靠酷狗兜底）
+let b35 = await lyric('山风山风等等我', '万海东');
+ok('酷狗兜底：山风山风等等我', b35.ok === true && (b35.lines || []).length >= 5, {
+  n: b35.lines && b35.lines.length,
+  source: b35.source,
+  reason: b35.reason
+});
+ok('酷狗结果带时间轴', (b35.lines || []).every((l) => typeof l.t === 'number' && l.text));
+
 // 4. 查不到的歌：ok 但 lines 为空，并带 reason
-let b4 = await lyric('zzz这是一首不存在的歌qqq7788', 'x');
-ok('查不到歌返回空列表而不是报错', b4.ok === true && Array.isArray(b4.lines) && b4.lines.length === 0, b4);
+let b4 = await lyric('zzz这是一首不存在的歌qqq7788', 'x');ok('查不到歌返回空列表而不是报错', b4.ok === true && Array.isArray(b4.lines) && b4.lines.length === 0, b4);
 ok('查不到时给 reason', typeof b4.reason === 'string' && b4.reason.length > 0, b4);
 
 // 5. 缺参数

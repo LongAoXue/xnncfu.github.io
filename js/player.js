@@ -24,6 +24,17 @@ const VOLUME_KEY = 'music-volume';              // 上次的音量
 const MUTED_KEY = 'music-muted';                // 上次是否静音
 const LAST_TRACK_KEY = 'music-last-track';      // 上次听的那首，刷新后接着显示
 
+// 构建号：从 <script src="/js/player.js?v=..."> 里取，方便在控制台确认线上跑的是哪一版
+const BUILD = (function () {
+  try {
+    const s = document.currentScript && document.currentScript.src;
+    const m = s && s.match(/[?&]v=([\w.-]+)/);
+    return m ? m[1] : 'dev';
+  } catch (e) {
+    return 'dev';
+  }
+})();
+
 // 系统媒体控制句柄（浏览器不支持时为 null）
 const mediaSession = navigator.mediaSession || null;
 
@@ -1744,7 +1755,7 @@ let lyricToken = 0;
 const lyricCache = new Map();          // 本页内缓存（切歌来回不用再问服务器）
 
 // 歌词落盘缓存：同一首歌只问一次网上，切设备/刷新也不用反复请求
-const LYRIC_STORE_KEY = 'music-lyric-v1';
+const LYRIC_STORE_KEY = 'music-lyric-v2';        // v1 期间线上词源挂过，旧缓存不可信，升版重来
 const LYRIC_TTL = 30 * 24 * 3600 * 1000;   // 30 天
 const LYRIC_STORE_MAX = 80;                // 最多留多少首
 
@@ -1796,9 +1807,11 @@ function applyLyric(lines, token) {
 
   if (!lyricLines.length) {
     resetLyric();
+    if (stageEl) stageEl.dataset.lyric = 'empty';
     return;
   }
   if (!lyricTrack || !stageEl) return;
+  stageEl.dataset.lyric = 'ok';
 
   const frag = document.createDocumentFragment();
   lyricLines.forEach((line) => {
@@ -1855,6 +1868,8 @@ async function loadLyric(track) {
   } catch (err) {
     lyricCache.set(key, []);
     applyLyric([], token);
+    if (stageEl) stageEl.dataset.lyric = 'error';
+    console.warn('[歌词] 请求失败', key, err);
   }
 }
 
@@ -2326,4 +2341,5 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+console.info('音乐站构建 ' + BUILD);
 boot();

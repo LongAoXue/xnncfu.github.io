@@ -4,13 +4,15 @@
 // GET /api/lyric?word=晴天 周杰伦
 //
 // 返回：
-//   有歌词 { ok:true, lines:[{t:12.34, text:'…'}], matched:{title,artist}, source:'lrclib'|'netease' }
+//   有歌词 { ok:true, lines:[{t:12.34, text:'…'}], matched:{title,artist}, source:'local'|'lrclib'|'kugou'|'netease' }
 //   没歌词 { ok:true, lines:[], reason:'…' }        —— 前端据此收起歌词层
 //
 // 上游顺序（2026-12 实测）：
-//   1) LRCLIB  http://lrclib.net/api/search  开放歌词库，不需要 key，返回带时间轴的 syncedLyrics
-//   2) 网易云  music.163.com/api/...        中文曲库最全，但同一个 IP 查几次就会返回 406「操作频繁」
-// 所以先问 LRCLIB（稳），没有再问网易（全）；两边都按「标题+歌手」严格打分，
+//   0) 仓库 lyrics/<编号>.lrc               自己补的词，最优先
+//   1) LRCLIB  http://lrclib.net/api/search  开放歌词库，不需要 key，英文歌和经典中文歌命中率高
+//   2) 酷狗    lyrics.kugou.com             中文新歌、抖音热歌命中率最高，免 key
+//   3) 网易云  music.163.com/api/...         中文曲库全，但同一个 IP 查几次就返回 406，且在 Cloudflare 出口常搜不到
+// 每个源都按「标题+歌手」严格打分，
 // 宁可不显示歌词，也不能把别人的词贴到这首歌上。
 
 const TIMEOUT_MS = 6000;
@@ -177,7 +179,70 @@ async function tryLrclib(title, artist, word) {
   };
 }
 
-/* ---------- 源 2：网易云 ---------- */
+/* ---------- 源 2：酷狗（中文新歌、抖音热歌命中率最高，免 key） ---------- */
+
+function b64ToText(b64) {
+  const bin = atob(String(b64 || '').replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
+async function tryKugou(title, artist, word) {
+  const kw = encodeURIComponent([title || word, artist].filter(Boolean).join(' '));
+
+  let data;
+  try {
+    data = await fetchJson(
+      'https://lyrics.kugou.com/search?ver=1&man=no&client=pc&keyword=' + kw + '&duration=&hash=',
+      { 'User-Agent': BROWSER_UA }
+    );
+  } catch (e) {
+    return { error: String((e && e.message) || e) };
+  }
+
+  const cands = (data && data.candidates) || [];
+  if (!cands.length) return { note: '酷狗搜到 0 条' };
+
+  const ranked = cands
+    .map((c, i) => ({ c, i, score: scoreOf(title || word, artist, c.song, c.singer) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i);
+
+  const usable = ranked.filter((r) => r.score >= 5);
+  if (!usable.length) {
+    return {
+      note:
+        '酷狗候选 ' + cands.length + ' 条，最高分 ' + ranked[0].score + '（' + ranked[0].c.song + '）'
+    };
+  }
+
+  for (const cand of usable.slice(0, 3)) {
+    try {
+      const dl = await fetchJson(
+        'https://lyrics.kugou.com/download?ver=1&client=pc&id=' +
+          encodeURIComponent(cand.c.id) +
+          '&accesskey=' +
+          encodeURIComponent(cand.c.accesskey) +
+          '&fmt=lrc&charset=utf8',
+        { 'User-Agent': BROWSER_UA }
+      );
+      if (!dl || !dl.content) continue;
+      const lines = parseLrc(b64ToText(dl.content));
+      if (lines.length >= 5) {
+        return {
+          lines,
+          matched: { title: cand.c.song || '', artist: cand.c.singer || '' },
+          source: 'kugou'
+        };
+      }
+    } catch (e) {
+      // 单个候选失败就试下一个
+    }
+  }
+  return { note: '酷狗歌词为空或行数太少' };
+}
+
+/* ---------- 源 3：网易云 ---------- */
 
 async function neteaseSearch(word) {
   const data = await fetchJson(
@@ -275,7 +340,19 @@ export async function onRequestGet({ request, env }) {
     notes.push('LRCLIB 失败：' + String((err && err.message) || err));
   }
 
-  // 2) 网易云：中文曲库更全，但会按 IP 限流，失败就跳过
+  // 2) 酷狗：中文新歌、网络热歌基本都有词，优先级放在网易前面（网易在 Cloudflare 出口常被限流）
+  if (title || word) {
+    try {
+      const r = await tryKugou(title, artist, word);
+      if (r && r.lines) return json({ ok: true, ...r });
+      if (r && r.error) notes.push('酷狗：' + r.error);
+      else if (r && r.note) notes.push(r.note);
+    } catch (err) {
+      notes.push('酷狗失败：' + String((err && err.message) || err));
+    }
+  }
+
+  // 3) 网易云：中文曲库更全，但会按 IP 限流，失败就跳过
   if (title || word) {
     try {
       const r = await tryNetease(title, artist, word);
