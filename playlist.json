@@ -145,5 +145,124 @@
     "artist": "王娜",
     "src": "/api/audio/021.m4a",
     "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "022",
+    "title": "不是谁都能走进我心里",
+    "artist": "姜雨涵",
+    "src": "/api/audio/022.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "023",
+    "title": "二十岁的某一天",
+    "artist": "花粥",
+    "src": "/api/audio/023.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "024",
+    "title": "你绝不会再遇到第二个我",
+    "artist": "胖球鱼",
+    "src": "/api/audio/024.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "025",
+    "title": "公子请留步",
+    "artist": "花僮",
+    "src": "/api/audio/025.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "026",
+    "title": "如果累了就回故乡",
+    "artist": "苏打冰",
+    "src": "/api/audio/026.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "027",
+    "title": "心爱",
+    "artist": "金学峰",
+    "src": "/api/audio/027.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "028",
+    "title": "我想化作风化作雨",
+    "artist": "怪阿姨",
+    "src": "/api/audio/028.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "029",
+    "title": "步青云",
+    "artist": "泽国同学",
+    "src": "/api/audio/029.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "030",
+    "title": "烟火小院",
+    "artist": "李嘉懿",
+    "src": "/api/audio/030.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "031",
+    "title": "爱",
+    "artist": "小虎队",
+    "src": "/api/audio/031.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "032",
+    "title": "最烈的酒最冷的冬（合唱团版）",
+    "artist": "方辰",
+    "src": "/api/audio/032.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "033",
+    "title": "花衬衫和油泼面",
+    "artist": "韩小九",
+    "src": "/api/audio/033.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "034",
+    "title": "西游记疏肝曲",
+    "artist": "DJ金木",
+    "src": "/api/audio/034.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "035",
+    "title": "追求",
+    "artist": "卓依婷",
+    "src": "/api/audio/035.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "036",
+    "title": "逍遥仙",
+    "artist": "筷子兄弟",
+    "src": "/api/audio/036.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "037",
+    "title": "都是你",
+    "artist": "程响",
+    "src": "/api/audio/037.mp3",
+    "cover": "/images/covers/default.jpg"
+  },
+  {
+    "id": "038",
+    "title": "需要人陪",
+    "artist": "王力宏",
+    "src": "/api/audio/038.mp3",
+    "cover": "/images/covers/default.jpg"
   }
 ]
