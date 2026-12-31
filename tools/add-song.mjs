@@ -571,11 +571,25 @@ try {
   console.log('· 已提交：' + summary);
 
   let pushed = false;
-  for (let i = 0; i < 5 && !pushed; i++) {
+  let rebased = false;
+  for (let i = 0; i < 6 && !pushed; i++) {
     try {
       git(['push'], { stdio: 'pipe' });
       pushed = true;
     } catch (e) {
+      const msg = String((e.stdout || '') + (e.stderr || '') + (e.message || ''));
+      // 远端被别处改动过（网页端提交在线列表、另一台机器加歌）→ 先 rebase 再推
+      if (!rebased && /fetch first|non-fast-forward|rejected|behind/i.test(msg)) {
+        console.log('· 远端有新提交，先 rebase 再推…');
+        try {
+          git(['pull', '--rebase', '--autostash', 'origin', 'main'], { stdio: 'pipe' });
+          rebased = true;
+          continue;
+        } catch (e2) {
+          console.log('! 自动 rebase 失败（可能有冲突），先手动：git pull --rebase origin main');
+          break;
+        }
+      }
       console.log('  推送第 ' + (i + 1) + ' 次失败，重试…');
       await sleep(5000);
     }
