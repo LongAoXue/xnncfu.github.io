@@ -3,7 +3,7 @@
     "id": "001",
     "title": "山风山风等等我",
     "artist": "万海东",
-    "src": "/api/audio/001.mp3",
+    "src": "/api/audio/001.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
@@ -24,14 +24,14 @@
     "id": "004",
     "title": "海阔天空",
     "artist": "BEYOND",
-    "src": "/api/audio/004.flac",
+    "src": "/api/audio/004.m4a",
     "cover": "/images/covers/004.jpg"
   },
   {
     "id": "005",
     "title": "小村庄月弯弯",
     "artist": "晚月moon",
-    "src": "/api/audio/005.flac",
+    "src": "/api/audio/005.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
@@ -45,105 +45,105 @@
     "id": "007",
     "title": "铁血丹心",
     "artist": "罗文",
-    "src": "/api/audio/007.flac",
+    "src": "/api/audio/007.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "008",
     "title": "情人知己",
     "artist": "叶倩文",
-    "src": "/api/audio/008.flac",
+    "src": "/api/audio/008.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "009",
     "title": "十送红军",
     "artist": "宋祖英",
-    "src": "/api/audio/009.flac",
+    "src": "/api/audio/009.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "010",
     "title": "我的祖国",
     "artist": "郭兰英",
-    "src": "/api/audio/010.flac",
+    "src": "/api/audio/010.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "011",
     "title": "We Will Rock You",
     "artist": "Max Raabe",
-    "src": "/api/audio/011.flac",
+    "src": "/api/audio/011.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "012",
     "title": "We Will Rock You",
     "artist": "Queen",
-    "src": "/api/audio/012.flac",
+    "src": "/api/audio/012.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "013",
     "title": "Better Off",
     "artist": "Lindsey Ray",
-    "src": "/api/audio/013.flac",
+    "src": "/api/audio/013.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "014",
     "title": "痴情冢",
     "artist": "贾青",
-    "src": "/api/audio/014.mp3",
+    "src": "/api/audio/014.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "015",
     "title": "相思",
     "artist": "毛阿敏",
-    "src": "/api/audio/015.mp3",
+    "src": "/api/audio/015.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "016",
     "title": "向天再借五百年",
     "artist": "韩磊",
-    "src": "/api/audio/016.flac",
+    "src": "/api/audio/016.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "017",
     "title": "像我这样的人",
     "artist": "毛不易",
-    "src": "/api/audio/017.flac",
+    "src": "/api/audio/017.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "018",
     "title": "That Girl",
     "artist": "Olly Murs",
-    "src": "/api/audio/018.flac",
+    "src": "/api/audio/018.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "019",
     "title": "大天蓬",
     "artist": "李袁杰",
-    "src": "/api/audio/019.flac",
+    "src": "/api/audio/019.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "020",
     "title": "歌唱祖国",
     "artist": "东方红乐队",
-    "src": "/api/audio/020-.-.mp3",
+    "src": "/api/audio/020.m4a",
     "cover": "/images/covers/default.jpg"
   },
   {
     "id": "021",
     "title": "玫瑰也曾温柔过",
     "artist": "王娜",
-    "src": "/api/audio/021-.-.flac",
+    "src": "/api/audio/021.m4a",
     "cover": "/images/covers/default.jpg"
   }
 ]

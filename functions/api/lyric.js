@@ -58,6 +58,25 @@ function artistTokens(s) {
     .filter((t) => t.length > 0);
 }
 
+// 搜索用关键词：去掉"（抖音版）""-《某电影插曲》"这类尾巴，只留干净的歌名
+// 在线歌单里的标题常带 "爱-《同桌的你》电影插曲" 这种修饰，直接拿去搜基本搜不到
+function searchTitle(s) {
+  return String(s || '')
+    .replace(/[（(【\[《〈].*?[）)】\]》〉]/g, ' ')
+    .replace(/[-—–|｜].*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// 第一个歌手就够搜了，避免 "群星/某某/某某" 把关键词拉长
+function searchArtist(s) {
+  return String(s || '')
+    .replace(/[·・]?\s*(酷我|网易云?|QQ音乐|酷狗)\s*$/i, '')
+    .split(/[\/&,，、]/)[0]
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // 标题 + 歌手两项都得分才算匹配（满分 10 + 5）
 function scoreOf(title, artist, candTitle, candArtist) {
   const t = normalize(title);
@@ -189,7 +208,9 @@ function b64ToText(b64) {
 }
 
 async function tryKugou(title, artist, word) {
-  const kw = encodeURIComponent([title || word, artist].filter(Boolean).join(' '));
+  const kw = encodeURIComponent(
+    [searchTitle(title || word), searchArtist(artist)].filter(Boolean).join(' ')
+  );
 
   let data;
   try {
@@ -246,8 +267,7 @@ async function tryKugou(title, artist, word) {
 
 async function neteaseSearch(word) {
   const data = await fetchJson(
-    'https://music.163.com/api/search/get/web?csrf_token=&s=' +
-      encodeURIComponent(word) +
+    'https://music.163.com/api/search/get/web?csrf_token=&s=' +      encodeURIComponent(word) +
       '&type=1&offset=0&total=true&limit=8',
     { 'User-Agent': BROWSER_UA, Referer: 'https://music.163.com/' }
   );
@@ -264,11 +284,12 @@ async function neteaseLyric(id) {
 }
 
 async function tryNetease(title, artist, word) {
+  const sw = [searchTitle(title || word), searchArtist(artist)].filter(Boolean).join(' ') || word;
   let songs = [];
   try {
-    songs = await neteaseSearch(word);
+    songs = await neteaseSearch(sw);
     // 带歌手搜不到时，退回只用歌名搜一次
-    if (!songs.length && title && word !== title) songs = await neteaseSearch(title);
+    if (!songs.length && title && sw !== searchTitle(title)) songs = await neteaseSearch(searchTitle(title));
   } catch (e) {
     return { error: String((e && e.message) || e) };
   }
@@ -334,7 +355,10 @@ export async function onRequestGet({ request, env }) {
 
   // 1) LRCLIB：稳、免 key，英文歌和经典中文歌命中率高
   try {
-    const hit = await tryLrclib(title || word, artist, wordParam ? '' : word);
+    const qTitle = searchTitle(title) || word;
+    const qArtist = searchArtist(artist);
+    const qWord = wordParam ? '' : [qTitle, qArtist].filter(Boolean).join(' ');
+    const hit = await tryLrclib(qTitle, qArtist, qWord);
     if (hit) return json({ ok: true, ...hit });
   } catch (err) {
     notes.push('LRCLIB 失败：' + String((err && err.message) || err));
