@@ -3,7 +3,7 @@
 线上地址：https://www.myxnncfu.ccwu.cc/
 
 > **日常操作看速查，出事再翻全文**
-> - [音乐加歌速查](docs/音乐加歌速查.md)
+> - [加歌流程](加歌流程.md)（旧版 [音乐加歌速查](docs/音乐加歌速查.md) 已废弃）
 > - [壁纸加图速查](docs/壁纸速查.md)
 
 ---
@@ -118,22 +118,24 @@ git clone https://github.com/LongAoXue/wallpapers-web.git
 
 在线听歌，音频托管在 GitHub Release，不进仓库。
 
-**加歌五步**
+**加歌**
 
-1. 歌丢进 `audio/`，命名 `021-歌名-歌手.mp3`
-2. `.\upload-music.ps1` 传到 Release
-3. `python3 gen_playlist.py --proxy --append` 更新歌单
-4. `git add playlist.json images/covers/` 后提交推送
-5. `Remove-Item audio\*` 清空本地
+一条命令搞定，规则和细节见根目录 [`加歌流程.md`](加歌流程.md)：
+
+```
+node tools\add-song.mjs "D:\音乐\新歌.flac"
+node tools\add-song.mjs "D:\音乐\*.flac"      # 批量
+```
+
+工具会读标签、取编号、大文件自动压 160k AAC、传 Release、自检、写 `playlist.json`、提交推送。
+资产名一律纯数字（`022.flac`），中文名会被 GitHub 清洗成 `-.-` 导致 404。
 
 **核心规则**
 
-- 文件名开头的数字是唯一 ID，改名不改 ID，位数要一致
-- 标签和封面由 mutagen 自动读取，不用手打、不用备图
-- 文件名是兜底，标签丢了就显示文件名，所以写全
-- `playlist.json` 是真相源，`audio/` 只是暂存区，随时可清空
-- `images/covers/` 永远别清，json 里的封面都指向它
-- 空号不补，删了 021 下次还是 022
+- 资产名 = `编号.ext`，编号就是身份，改名等于换歌
+- 标签和封面自动读，读不到用文件名 `歌手 - 歌名` 兜底
+- `playlist.json` 由工具维护，别手改
+- 空号不补，删了 021 下次还是按最大号 +1
 
 **全量重建**
 
