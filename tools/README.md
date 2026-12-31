@@ -14,8 +14,13 @@ node tools/add-song.mjs "D:\歌\新歌.flac"
    中文名上传会被 GitHub 清洗成 `-.-`，别再用了）；
 3. 同目录有同名 `.lrc` 就一起收录成 `lyrics/022.lrc`；
 4. 先删 Release 里的同名旧资产，再上传新文件；
-5. 上传后回查资产大小，和本地一致才写 `playlist.json`（不一致就中止，不写坏歌单）；
-6. `git add/commit/push`，推送失败自动重试。
+5. 大文件（≥8MB）自动压一份 160k AAC 的 `<编号>.m4a` 给网页播放，原文件照样留在 Release 里，
+   歌单里 `src` 指向轻量版、`hq` 留着原文件路径；
+6. 上传后回查资产大小，和本地一致才写 `playlist.json`（不一致就中止，不写坏歌单）；
+7. `git add/commit/push`，推送失败自动重试。
+
+> 压缩这一步要 ffmpeg。装了并在 PATH 里，或设 `FFMPEG_PATH=D:\ffmpeg\bin\ffmpeg.exe` 就会自动压；
+> 没装就照旧直传原文件，网页播放会有明显缓冲。用 `--no-lite` 可强制不压。
 
 完事等 1 分钟左右 Cloudflare Pages 部署好，刷新页面就能放。
 

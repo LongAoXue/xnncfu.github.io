@@ -21,6 +21,7 @@
 //   所以资产名一律用「编号.ext」，中文只写进 playlist.json 的 title/artist，网页显示与文件名解耦。
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -211,7 +212,8 @@ async function uploadAsset(token, releaseId, name, file) {
   const buf = fs.readFileSync(file);
 
   // 同名资产先删掉，避免 GitHub 报 already_exists
-  const assets = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${releaseId}/assets`, {}, token);
+  // 注意 per_page=100：Release 里资产已经超过 30 个，默认分页会让自检和新资产看不见
+  const assets = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${releaseId}/assets?per_page=100`, {}, token);
   for (const a of assets || []) {
     if (a.name === name) {
       console.log('· 删除同名旧资产 ' + name);
@@ -297,6 +299,9 @@ console.log('音频     ' + audio + '  (' + (fs.statSync(audio).size / 1048576).
 console.log('资产名   ' + assetName + '   →  ' + src);
 console.log('歌词     ' + (lrc && lrc.ok ? 'lyrics/' + id + '.lrc（' + lrc.count + ' 行）' : '无'));
 console.log('封面     ' + cover);
+if (fs.statSync(audio).size >= 8 * 1048576) {
+  console.log('优化     文件较大，会另传一份 160k AAC（<编号>.m4a）给网页播放（需 ffmpeg，可用 --no-lite 关掉）');
+}
 
 if (args.dry) {
   console.log('\n（--dry：到此为止，什么都没写、没传）\n');
@@ -308,23 +313,71 @@ if (!token) {
   die('没有 GitHub token：加 --token xxx，或设环境变量 GITHUB_TOKEN，或把 token 存到 %USERPROFILE%\\.music-gh-token');
 }
 
+// 0) 大文件先压成 160k AAC：FLAC 动辄 30MB，原样放上去播放会卡成幻灯片
+//    要 ffmpeg，装在 PATH 里或设 FFMPEG_PATH；没有就照旧上传原文件
+const srcBytes = fs.statSync(audio).size;
+const FFMPEG = (function () {
+  if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH;
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'pipe' });
+    return 'ffmpeg';
+  } catch (e) {
+    return null;
+  }
+})();
+let litePath = null;
+if (srcBytes >= 8 * 1048576 && !args['no-lite']) {
+  if (!FFMPEG) {
+    console.log('\n! 没找到 ffmpeg：这次直接传原文件，网页播放可能要缓冲很久。');
+    console.log('  装个 ffmpeg（或设环境变量 FFMPEG_PATH 指向 ffmpeg.exe）后，大文件会自动压成 160k AAC。');
+  } else {
+    litePath = path.join(os.tmpdir(), 'add-song-' + id + '.m4a');
+    console.log('\n· 文件 ' + (srcBytes / 1048576).toFixed(1) + ' MB，压成 160k AAC 给网页播 …');
+    execFileSync(
+      FFMPEG,
+      ['-y', '-loglevel', 'error', '-i', audio, '-vn', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', litePath],
+      { stdio: 'pipe' }
+    );
+    console.log('  压好：' + (fs.statSync(litePath).size / 1048576).toFixed(1) + ' MB（原文件照样留在 Release 里）');
+  }
+}
+const finalSrc = litePath ? '/api/audio/' + id + '.m4a' : src;
+
 // 1) 上传音频
-console.log('\n· 上传音频到 Release ' + GH.tag + ' …');
-const release = await ensureRelease(token);
+console.log('\n· 上传音频到 Release ' + GH.tag + ' …');const release = await ensureRelease(token);
 const asset = await uploadAsset(token, release.id, assetName, audio);
 console.log('  完成：' + asset.name + ' / ' + asset.size + ' 字节');
 
 // 2) 自检：Release 里真的有这个资产，且大小一致
-const after = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets`, {}, token);
+const after = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets?per_page=100`, {}, token);
 const found = (after || []).find((a) => a.name === assetName);
 if (!found) die('自检失败：Release 里找不到 ' + assetName + '，歌单先别写');
 if (found.size !== fs.statSync(audio).size) die('自检失败：大小不一致（' + found.size + ' vs ' + fs.statSync(audio).size + '）');
 console.log('· 自检通过：' + assetName + ' 已在 Release 里，大小一致');
 
+// 2.5) 有轻量版就再传一份 <编号>.m4a，网页播放走它
+if (litePath) {
+  const liteName = id + '.m4a';
+  const liteAsset = await uploadAsset(token, release.id, liteName, litePath);
+  const after2 = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets?per_page=100`, {}, token);
+  const found2 = (after2 || []).find((a) => a.name === liteName);
+  if (!found2) die('自检失败：轻量版 ' + liteName + ' 没传上去，歌单先别写');
+  console.log('· 轻量版自检通过：' + liteName + ' / ' + liteAsset.size + ' 字节，网页播放走它');
+}
+
 // 3) 写歌单
-playlist.push({ id, title, artist, src, cover });
+const newItem = litePath
+  ? { id, title, artist, src: finalSrc, hq: src, cover }
+  : { id, title, artist, src, cover };
+const existingAt = playlist.findIndex((it) => String(it.id) === id);
+if (args.replace && existingAt >= 0) {
+  playlist[existingAt] = newItem;
+  console.log('· playlist.json 已替换第 ' + id + ' 首');
+} else {
+  playlist.push(newItem);
+  console.log('· playlist.json 已追加第 ' + playlist.length + ' 首');
+}
 fs.writeFileSync(PLAYLIST, JSON.stringify(playlist, null, 2) + '\n', 'utf8');
-console.log('· playlist.json 已追加第 ' + playlist.length + ' 首');
 
 // 4) 写歌词
 if (lrc && lrc.ok) {
