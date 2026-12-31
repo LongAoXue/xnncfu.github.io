@@ -162,6 +162,22 @@ function guessFromName(file) {
 
 /* ---------- GitHub ---------- */
 
+// 本机 git 里已经存过 GitHub 凭据的话，直接拿来用，省得另外准备 token
+function tokenFromGitCredential() {
+  try {
+    const out = execFileSync(GIT, ['credential', 'fill'], {
+      input: 'protocol=https\nhost=github.com\n\n',
+      encoding: 'utf8',
+      cwd: ROOT,
+      timeout: 20000
+    });
+    const m = String(out).match(/^password=(.+)$/m);
+    return m ? m[1].trim() : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 function readToken(arg) {
   if (arg) return arg;
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
@@ -170,6 +186,11 @@ function readToken(arg) {
     const t = fs.readFileSync(f, 'utf8').trim();
     if (t) return t;
   } catch (e) {}
+  const g = tokenFromGitCredential();
+  if (g) {
+    console.log('· 用本机 git 里已存的 GitHub 凭据当令牌');
+    return g;
+  }
   return '';
 }
 

@@ -38,7 +38,10 @@ node tools/add-song.mjs "新歌.flac" --replace --id 015              # 替换�
 ## 上传需要 GitHub 令牌
 
 上传 Release 和推送代码要用一个有 `repo` 权限的 GitHub Personal Access Token。
-三选一（任选其一即可）：
+优先级：`--token` > 环境变量 `GITHUB_TOKEN` > `%USERPROFILE%\.music-gh-token` 文件 >
+**本机 git 里已存的 GitHub 凭据**（平时能用 `git push` 就说明有，工具会自动拿来用）。
+
+所以最常见的情况是：什么都不用配，直接跑。真没有凭据时再任选一种：
 
 1. 存成文件，之后完全不用管：
    ```
