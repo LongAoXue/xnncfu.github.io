@@ -34,6 +34,9 @@ const GIT = fs.existsSync('C:\\Program Files\\Git\\cmd\\git.exe') ? 'C:\\Program
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 小于这个体积就不压缩：10MB 以下直接传原文件
+const LITE_MIN = 10;
+
 /* ---------- 参数 ---------- */
 
 function parseArgs(argv) {
@@ -154,9 +157,22 @@ function readTags(file) {
 
 // 文件名兜底："歌手 - 歌名.flac" / "歌名.flac"
 function guessFromName(file) {
-  const base = path.basename(file, path.extname(file)).replace(/^\d+[-._\s]*/, '');
+  const base = path
+    .basename(file, path.extname(file))
+    .replace(/^\d+[-._\s]*/, '')            // 去掉编号前缀
+    .replace(/#[A-Za-z0-9]{4,10}\s*$/, '')  // 下载站附加的 #gk5SR / #bW6Z
+    .replace(/\s*\+\s*/g, ' ')              // 步青云+(戏腔版) 里的加号
+    .trim();
+
+  // ① 歌手 - 歌名（中间有空格）
   const m = base.split(/\s+-\s+/);
   if (m.length >= 2) return { artist: m[0].trim(), title: m.slice(1).join(' - ').trim() };
+
+  // ② 歌名-歌手 / 歌名_歌手：只有正好两段才拆，多段的一律整段当标题，免得拆错
+  const p = base.split(/\s*[-_]\s*/);
+  if (p.length === 2 && p[0].trim() && p[1].trim()) {
+    return { title: p[0].trim(), artist: p[1].trim() };
+  }
   return { title: base.trim(), artist: '' };
 }
 
@@ -192,6 +208,34 @@ function readToken(arg) {
     return g;
   }
   return '';
+}
+
+/* ---------- TLS 兜底 ---------- */
+// 本机若装了 GitHub 加速器（Steam++/Watt Toolkit 之类），它会在 127.0.0.1:443 做中间人，
+// Node 自带的 CA 列表不认它的根证书，所有 https 都报 UNABLE_TO_VERIFY_LEAF_SIGNATURE。
+// 浏览器/curl 能连是因为走系统证书库，Node 不走。探测到就只在本进程里放宽校验。
+
+let tlsChecked = false;
+async function ensureTls() {
+  if (tlsChecked) return;
+  tlsChecked = true;
+  try {
+    await fetch('https://api.github.com/zen', { signal: AbortSignal.timeout(15000) });
+  } catch (e) {
+    const code = (e && e.cause && e.cause.code) || '';
+    const msg = String((e && e.message) || '');
+    if (/CERT|SIGNATURE|SELF_SIGNED|UNABLE_TO_VERIFY/i.test(code) || /certificate/i.test(msg)) {
+      // 吞掉 Node 对这条环境变量自己打的 warning，避免刷屏
+      const nativeWarn = process.emitWarning.bind(process);
+      process.emitWarning = (w, ...rest) => {
+        const s = typeof w === 'string' ? w : (w && w.message) || '';
+        if (s.includes('NODE_TLS_REJECT_UNAUTHORIZED')) return;
+        return nativeWarn(w, ...rest);
+      };
+      process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+      console.log('· 检测到本机加速器证书不被 Node 信任，本进程已跳过证书校验（仅这次运行）');
+    }
+  }
 }
 
 async function ghJson(url, opts, token) {
@@ -265,6 +309,33 @@ async function uploadAsset(token, releaseId, name, file) {
 }
 
 /* ---------- 歌词 ---------- */
+
+// 有人习惯把「歌名.lrc」「歌名-歌手.lrc」直接丢进 lyrics/，这里自动认领成 <编号>.lrc
+function claimLrcFromLibrary(title, artist, id) {
+  let names = [];
+  try {
+    names = fs.readdirSync(LYRIC_DIR).filter((n) => n.toLowerCase().endsWith('.lrc'));
+  } catch (e) {
+    return null;
+  }
+  const norm = (s) => String(s || '').replace(/[\s_·,，、（）()【】\[\]-]+/g, '').toLowerCase();
+  const t = norm(title);
+  if (t.length < 2) return null;
+  const target = path.join(LYRIC_DIR, id + '.lrc');
+
+  for (const n of names) {
+    const stem = n.replace(/\.lrc$/i, '');
+    if (/^\d{3,}$/.test(stem)) continue;             // 已经是 <编号>.lrc
+    const s = norm(stem);
+    if (!s) continue;
+    if (s === t || s === norm(title + artist) || (t.length >= 2 && (s.includes(t) || t.includes(s)))) {
+      fs.copyFileSync(path.join(LYRIC_DIR, n), target);
+      console.log('  · 从 lyrics/ 认领歌词：' + n + ' → ' + id + '.lrc（原文件原样保留）');
+      return target;
+    }
+  }
+  return null;
+}
 
 function pickLrcFile(audioFile, given) {
   if (given) return fs.existsSync(given) ? given : null;
@@ -340,6 +411,8 @@ const FFMPEG = (function () {
   }
 })();
 
+await ensureTls();
+
 const token = args.dry ? '' : readToken(args.token);
 if (!args.dry && !token) {
   die('没有 GitHub token：加 --token xxx，或设环境变量 GITHUB_TOKEN，或把 token 存到 %USERPROFILE%\\.music-gh-token');
@@ -370,7 +443,8 @@ async function addOne(audio) {
   const src = '/api/audio/' + assetName;
   const cover = args.cover || '/images/covers/default.jpg';
 
-  const lrcFile = pickLrcFile(audio, args.lrc);
+  let lrcFile = pickLrcFile(audio, args.lrc);
+  if (!lrcFile) lrcFile = claimLrcFromLibrary(title, artist, id);
   let lrc = null;
   if (lrcFile) {
     lrc = checkLrc(lrcFile);
@@ -384,13 +458,13 @@ async function addOne(audio) {
   console.log('  歌词   ' + (lrc && lrc.ok ? 'lyrics/' + id + '.lrc（' + lrc.count + ' 行）' : '无'));
 
   if (args.dry) {
-    if (srcBytes >= 8 * 1048576) console.log('  优化   会另传一份 160k AAC 给网页播放');
+    if (srcBytes >= LITE_MIN * 1048576) console.log('  优化   会另传一份 160k AAC 给网页播放');
     return { id, title, artist };
   }
 
   // 大文件先压成 160k AAC：FLAC 动辄 30MB，原样放上去播放会卡成幻灯片
   let litePath = null;
-  if (srcBytes >= 8 * 1048576 && !args['no-lite']) {
+  if (srcBytes >= LITE_MIN * 1048576 && !args['no-lite']) {
     if (!FFMPEG) {
       console.log('  ! 没找到 ffmpeg：这次直接传原文件，网页播放可能要缓冲很久');
     } else {

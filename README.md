@@ -127,7 +127,7 @@ node tools\add-song.mjs "D:\音乐\新歌.flac"
 node tools\add-song.mjs "D:\音乐\*.flac"      # 批量
 ```
 
-工具会读标签、取编号、大文件自动压 160k AAC、传 Release、自检、写 `playlist.json`、提交推送。
+工具会读标签、取编号、大文件（≥10MB）自动压 160k AAC、传 Release、自检、写 `playlist.json`、提交推送。
 资产名一律纯数字（`022.flac`），中文名会被 GitHub 清洗成 `-.-` 导致 404。
 
 **核心规则**
