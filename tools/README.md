@@ -6,6 +6,18 @@
 node tools/add-song.mjs "D:\歌\新歌.flac"
 ```
 
+**批量**（一次加一整个文件夹）：
+
+```
+node tools/add-song.mjs "D:\歌\*.flac"
+node tools/add-song.mjs "D:\歌\*.mp3" "D:\歌\*.m4a"
+node tools/add-song.mjs "D:\歌\a.flac" "D:\歌\b.flac"
+```
+
+通配符由工具自己展开（PowerShell 不会展开，直接传过去就行），只挑音频文件，`.lrc`、封面图会被忽略；
+编号按文件名顺序往后排，最后统一提交推送一次。批量时不能用 `--title / --artist / --id / --lrc`
+（每首的参数不一样），单首才用。想先看看会加哪些：末尾加 `--dry`。
+
 ## 它会做什么
 
 1. 读音频标签（FLAC / MP3 内置解析，不需要装 ffmpeg），读出歌名和歌手；

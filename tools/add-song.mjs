@@ -282,61 +282,54 @@ function checkLrc(file) {
 /* ---------- 主流程 ---------- */
 
 const args = parseArgs(process.argv.slice(2));
-const audio = args._[0];
-if (!audio) die('用法：node tools/add-song.mjs <音频文件> [--title 歌名] [--artist 歌手] [--lrc 文件] [--dry]');
-if (!fs.existsSync(audio)) die('找不到文件：' + audio);
 
-const playlist = JSON.parse(fs.readFileSync(PLAYLIST, 'utf8'));
-const maxId = playlist.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
-const id = String(args.id || String(maxId + 1).padStart(3, '0')).padStart(3, '0');
+// 支持一次加多首：add-song.mjs "D:\音乐\*.flac"  或  add-song.mjs a.flac b.flac
+// （Windows 的 PowerShell 不会自己展开通配符，所以这里自己展开）
+const AUDIO_EXT = ['mp3', 'flac', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'mp4'];
 
-if (playlist.some((it) => String(it.id) === id) && !args.replace) {
-  die('歌单里已经有编号 ' + id + ' 了；换一个 --id，或确认要覆盖再加 --replace');
+function expandInputs(list) {
+  const out = [];
+  for (const raw of list) {
+    if (!/[*?]/.test(raw)) {
+      out.push(raw);
+      continue;
+    }
+    const dir = path.dirname(raw);
+    const wildcard = path.basename(raw);
+    const re = new RegExp(
+      '^' +
+        wildcard.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') +
+        '$',
+      'i'
+    );
+    let names = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch (e) {
+      console.log('! 读不了目录：' + dir);
+    }
+    names
+      .filter((n) => re.test(n))
+      .filter((n) => AUDIO_EXT.includes(path.extname(n).slice(1).toLowerCase()))   // 别把 .lrc、封面图当歌传
+      .sort()
+      .forEach((n) => out.push(path.join(dir, n)));
+  }
+  return out;
 }
 
-const tags = readTags(audio);
-const guess = guessFromName(audio);
-const title = (args.title || tags.title || guess.title || '').trim();
-const artist = (args.artist || tags.artist || guess.artist || '').trim();
-if (!title) die('读不出歌名，请加 --title "歌名"');
-
-const ext = path.extname(audio).slice(1).toLowerCase();
-const assetName = id + '.' + ext;               // 纯 ASCII，绕开中文被清洗的坑
-const src = '/api/audio/' + assetName;
-const cover = args.cover || '/images/covers/default.jpg';
-
-const lrcFile = pickLrcFile(audio, args.lrc);
-let lrc = null;
-if (lrcFile) {
-  lrc = checkLrc(lrcFile);
-  if (!lrc.ok) console.log('! 歌词文件有 ' + lrc.count + ' 行带时间轴，不足 3 行，先不收录：' + lrcFile);
+const inputs = expandInputs(args._);
+if (!inputs.length) {
+  die('用法：node tools/add-song.mjs <音频文件或通配> [--title 歌名] [--artist 歌手] [--lrc 文件] [--dry]');
 }
-
-console.log('\n=== 加歌计划 ===');
-console.log('编号     ' + id);
-console.log('歌名     ' + title);
-console.log('歌手     ' + artist);
-console.log('音频     ' + audio + '  (' + (fs.statSync(audio).size / 1048576).toFixed(1) + ' MB)');
-console.log('资产名   ' + assetName + '   →  ' + src);
-console.log('歌词     ' + (lrc && lrc.ok ? 'lyrics/' + id + '.lrc（' + lrc.count + ' 行）' : '无'));
-console.log('封面     ' + cover);
-if (fs.statSync(audio).size >= 8 * 1048576) {
-  console.log('优化     文件较大，会另传一份 160k AAC（<编号>.m4a）给网页播放（需 ffmpeg，可用 --no-lite 关掉）');
+for (const f of inputs) {
+  if (!fs.existsSync(f)) die('找不到文件：' + f);
 }
-
-if (args.dry) {
-  console.log('\n（--dry：到此为止，什么都没写、没传）\n');
-  process.exit(0);
+if (inputs.length > 1 && (args.title || args.artist || args.id || args.lrc)) {
+  die('一次加多首时不能用 --title / --artist / --id / --lrc：每首的歌名歌手都不一样');
 }
+console.log('这轮要加 ' + inputs.length + ' 首：' + inputs.map((f) => path.basename(f)).join('、'));
 
-const token = readToken(args.token);
-if (!token) {
-  die('没有 GitHub token：加 --token xxx，或设环境变量 GITHUB_TOKEN，或把 token 存到 %USERPROFILE%\\.music-gh-token');
-}
-
-// 0) 大文件先压成 160k AAC：FLAC 动辄 30MB，原样放上去播放会卡成幻灯片
-//    要 ffmpeg，装在 PATH 里或设 FFMPEG_PATH；没有就照旧上传原文件
-const srcBytes = fs.statSync(audio).size;
+// ffmpeg 只找一次，整批共用
 const FFMPEG = (function () {
   if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH;
   try {
@@ -346,70 +339,148 @@ const FFMPEG = (function () {
     return null;
   }
 })();
-let litePath = null;
-if (srcBytes >= 8 * 1048576 && !args['no-lite']) {
-  if (!FFMPEG) {
-    console.log('\n! 没找到 ffmpeg：这次直接传原文件，网页播放可能要缓冲很久。');
-    console.log('  装个 ffmpeg（或设环境变量 FFMPEG_PATH 指向 ffmpeg.exe）后，大文件会自动压成 160k AAC。');
-  } else {
-    litePath = path.join(os.tmpdir(), 'add-song-' + id + '.m4a');
-    console.log('\n· 文件 ' + (srcBytes / 1048576).toFixed(1) + ' MB，压成 160k AAC 给网页播 …');
-    execFileSync(
-      FFMPEG,
-      ['-y', '-loglevel', 'error', '-i', audio, '-vn', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', litePath],
-      { stdio: 'pipe' }
+
+const token = args.dry ? '' : readToken(args.token);
+if (!args.dry && !token) {
+  die('没有 GitHub token：加 --token xxx，或设环境变量 GITHUB_TOKEN，或把 token 存到 %USERPROFILE%\\.music-gh-token');
+}
+
+// 单首：读标签 → 取编号 → 压轻量版 → 上传 → 自检 → 写歌单 / 歌词
+let drySeq = 0;   // --dry 不落盘，编号得自己往后数，否则每首都算成同一个号
+
+async function addOne(audio) {
+  const playlist = JSON.parse(fs.readFileSync(PLAYLIST, 'utf8'));
+  const maxId = playlist.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
+  const nextId = maxId + 1 + (args.dry ? drySeq : 0);
+  const id = String(args.id || String(nextId).padStart(3, '0')).padStart(3, '0');
+  if (args.dry) drySeq++;
+
+  if (playlist.some((it) => String(it.id) === id) && !args.replace) {
+    throw new Error('歌单里已经有编号 ' + id + ' 了（' + audio + '）');
+  }
+
+  const tags = readTags(audio);
+  const guess = guessFromName(audio);
+  const title = (args.title || tags.title || guess.title || '').trim();
+  const artist = (args.artist || tags.artist || guess.artist || '').trim();
+  if (!title) throw new Error('读不出歌名，加 --title "歌名" 再跑：' + audio);
+
+  const ext = path.extname(audio).slice(1).toLowerCase();
+  const assetName = id + '.' + ext;               // 纯 ASCII，绕开中文被清洗的坑
+  const src = '/api/audio/' + assetName;
+  const cover = args.cover || '/images/covers/default.jpg';
+
+  const lrcFile = pickLrcFile(audio, args.lrc);
+  let lrc = null;
+  if (lrcFile) {
+    lrc = checkLrc(lrcFile);
+    if (!lrc.ok) console.log('! 歌词文件有 ' + lrc.count + ' 行带时间轴，不足 3 行，先不收录：' + lrcFile);
+  }
+
+  const srcBytes = fs.statSync(audio).size;
+  console.log('\n=== ' + id + '  ' + title + ' - ' + artist + ' ===');
+  console.log('  音频   ' + path.basename(audio) + '  (' + (srcBytes / 1048576).toFixed(1) + ' MB)');
+  console.log('  资产名 ' + assetName + '  →  ' + src);
+  console.log('  歌词   ' + (lrc && lrc.ok ? 'lyrics/' + id + '.lrc（' + lrc.count + ' 行）' : '无'));
+
+  if (args.dry) {
+    if (srcBytes >= 8 * 1048576) console.log('  优化   会另传一份 160k AAC 给网页播放');
+    return { id, title, artist };
+  }
+
+  // 大文件先压成 160k AAC：FLAC 动辄 30MB，原样放上去播放会卡成幻灯片
+  let litePath = null;
+  if (srcBytes >= 8 * 1048576 && !args['no-lite']) {
+    if (!FFMPEG) {
+      console.log('  ! 没找到 ffmpeg：这次直接传原文件，网页播放可能要缓冲很久');
+    } else {
+      litePath = path.join(os.tmpdir(), 'add-song-' + id + '.m4a');
+      console.log('  · 压成 160k AAC …');
+      execFileSync(
+        FFMPEG,
+        ['-y', '-loglevel', 'error', '-i', audio, '-vn', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', litePath],
+        { stdio: 'pipe' }
+      );
+      console.log('    压好：' + (fs.statSync(litePath).size / 1048576).toFixed(1) + ' MB（原文件照样留在 Release 里）');
+    }
+  }
+  const finalSrc = litePath ? '/api/audio/' + id + '.m4a' : src;
+
+  // 1) 上传原文件
+  const release = await ensureRelease(token);
+  const asset = await uploadAsset(token, release.id, assetName, audio);
+  console.log('  · 上传：' + asset.name + ' / ' + asset.size + ' 字节');
+
+  // 2) 自检：Release 里真有这个资产，且大小一致
+  const after = await ghJson(
+    `https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets?per_page=100`,
+    {},
+    token
+  );
+  const found = (after || []).find((a) => a.name === assetName);
+  if (!found) throw new Error('自检失败：Release 里找不到 ' + assetName + '，这首没写进歌单');
+  if (found.size !== srcBytes) {
+    throw new Error('自检失败：大小不一致（' + found.size + ' vs ' + srcBytes + '），这首没写进歌单');
+  }
+
+  // 2.5) 轻量版再传一份 <编号>.m4a，网页播放走它
+  if (litePath) {
+    const liteName = id + '.m4a';
+    const liteAsset = await uploadAsset(token, release.id, liteName, litePath);
+    const after2 = await ghJson(
+      `https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets?per_page=100`,
+      {},
+      token
     );
-    console.log('  压好：' + (fs.statSync(litePath).size / 1048576).toFixed(1) + ' MB（原文件照样留在 Release 里）');
+    if (!(after2 || []).some((a) => a.name === liteName)) {
+      throw new Error('自检失败：轻量版 ' + liteName + ' 没传上去，这首没写进歌单');
+    }
+    console.log('  · 轻量版自检通过：' + liteName + ' / ' + liteAsset.size + ' 字节');
+  }
+
+  // 3) 写歌单
+  const newItem = litePath
+    ? { id, title, artist, src: finalSrc, hq: src, cover }
+    : { id, title, artist, src, cover };
+  const existingAt = playlist.findIndex((it) => String(it.id) === id);
+  if (args.replace && existingAt >= 0) {
+    playlist[existingAt] = newItem;
+    console.log('  · 歌单已替换第 ' + id + ' 首');
+  } else {
+    playlist.push(newItem);
+    console.log('  · 歌单已追加，共 ' + playlist.length + ' 首');
+  }
+  fs.writeFileSync(PLAYLIST, JSON.stringify(playlist, null, 2) + '\n', 'utf8');
+
+  // 4) 写歌词
+  if (lrc && lrc.ok) {
+    fs.mkdirSync(LYRIC_DIR, { recursive: true });
+    fs.writeFileSync(path.join(LYRIC_DIR, id + '.lrc'), lrc.text, 'utf8');
+    console.log('  · lyrics/' + id + '.lrc 已写入');
+  }
+
+  return { id, title, artist };
+}
+
+const done = [];
+for (const file of inputs) {
+  try {
+    const r = await addOne(file);
+    if (r) done.push(r);
+  } catch (e) {
+    console.log('! 跳过 ' + path.basename(file) + '：' + String((e && e.message) || e));
   }
 }
-const finalSrc = litePath ? '/api/audio/' + id + '.m4a' : src;
 
-// 1) 上传音频
-console.log('\n· 上传音频到 Release ' + GH.tag + ' …');const release = await ensureRelease(token);
-const asset = await uploadAsset(token, release.id, assetName, audio);
-console.log('  完成：' + asset.name + ' / ' + asset.size + ' 字节');
-
-// 2) 自检：Release 里真的有这个资产，且大小一致
-const after = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets?per_page=100`, {}, token);
-const found = (after || []).find((a) => a.name === assetName);
-if (!found) die('自检失败：Release 里找不到 ' + assetName + '，歌单先别写');
-if (found.size !== fs.statSync(audio).size) die('自检失败：大小不一致（' + found.size + ' vs ' + fs.statSync(audio).size + '）');
-console.log('· 自检通过：' + assetName + ' 已在 Release 里，大小一致');
-
-// 2.5) 有轻量版就再传一份 <编号>.m4a，网页播放走它
-if (litePath) {
-  const liteName = id + '.m4a';
-  const liteAsset = await uploadAsset(token, release.id, liteName, litePath);
-  const after2 = await ghJson(`https://api.github.com/repos/${GH.owner}/${GH.repo}/releases/${release.id}/assets?per_page=100`, {}, token);
-  const found2 = (after2 || []).find((a) => a.name === liteName);
-  if (!found2) die('自检失败：轻量版 ' + liteName + ' 没传上去，歌单先别写');
-  console.log('· 轻量版自检通过：' + liteName + ' / ' + liteAsset.size + ' 字节，网页播放走它');
+if (args.dry) {
+  console.log('\n（--dry：' + done.length + ' 首看完了，什么都没写、没传）\n');
+  process.exit(0);
 }
+if (!done.length) die('一首都没加成，先看上面的报错');
 
-// 3) 写歌单
-const newItem = litePath
-  ? { id, title, artist, src: finalSrc, hq: src, cover }
-  : { id, title, artist, src, cover };
-const existingAt = playlist.findIndex((it) => String(it.id) === id);
-if (args.replace && existingAt >= 0) {
-  playlist[existingAt] = newItem;
-  console.log('· playlist.json 已替换第 ' + id + ' 首');
-} else {
-  playlist.push(newItem);
-  console.log('· playlist.json 已追加第 ' + playlist.length + ' 首');
-}
-fs.writeFileSync(PLAYLIST, JSON.stringify(playlist, null, 2) + '\n', 'utf8');
-
-// 4) 写歌词
-if (lrc && lrc.ok) {
-  fs.mkdirSync(LYRIC_DIR, { recursive: true });
-  fs.writeFileSync(path.join(LYRIC_DIR, id + '.lrc'), lrc.text, 'utf8');
-  console.log('· lyrics/' + id + '.lrc 已写入');
-}
-
-// 5) 提交推送
+// 5) 整批统一提交推送一次
 if (args['no-push']) {
-  console.log('\n（--no-push：文件已改好，记得自己 git add / commit / push）\n');
+  console.log('\n（--no-push：' + done.length + ' 首已写进歌单，记得自己 git add / commit / push）\n');
   process.exit(0);
 }
 
@@ -417,27 +488,28 @@ function git(args2, opts = {}) {
   return execFileSync(GIT, args2, { cwd: ROOT, encoding: 'utf8', ...opts });
 }
 
+const summary = done.map((d) => d.id + ' ' + d.title).join('、');
 try {
   const toAdd = ['playlist.json'];
   if (fs.existsSync(LYRIC_DIR)) toAdd.push('lyrics');
   git(['add'].concat(toAdd));
-  git(['commit', '-m', '加歌：' + id + ' ' + title + ' - ' + artist]);
-  console.log('· 已提交');
+  git(['commit', '-m', '加歌：' + summary]);
+  console.log('· 已提交：' + summary);
 
   let pushed = false;
-  for (let i = 0; i < 4 && !pushed; i++) {
+  for (let i = 0; i < 5 && !pushed; i++) {
     try {
-      const out = git(['push'], { stdio: 'pipe' });
+      git(['push'], { stdio: 'pipe' });
       pushed = true;
     } catch (e) {
       console.log('  推送第 ' + (i + 1) + ' 次失败，重试…');
-      await sleep(4000);
+      await sleep(5000);
     }
   }
   if (pushed) console.log('· 已推送，约 1 分钟后线上生效');
-  else console.log('! 推送多次失败，请手动 git push（文件已提交到本地）');
+  else console.log('! 推送多次失败，请手动 git push（文件已提交在本地）');
 } catch (e) {
   die('git 操作失败：' + String(e.message || e).slice(0, 300));
 }
 
-console.log('\n✓ 好了。打开 /music 按 Ctrl+Shift+R 就能看到《' + title + '》\n');
+console.log('\n✓ 好了，' + done.length + ' 首已上架。打开 /music 按 Ctrl+Shift+R 就能看到。\n');
